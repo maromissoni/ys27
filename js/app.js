@@ -7,10 +7,9 @@
                set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { /* ok */ } } };
 
   function show(view) {
-    ['auth', 'home', 'editor', 'brand'].forEach(v => $('#view-' + v).classList.toggle('hidden', v !== view));
+    ['auth', 'home', 'editor', 'brand', 'project'].forEach(v => $('#view-' + v).classList.toggle('hidden', v !== view));
     window.scrollTo(0, 0);
   }
-  window.YSApp = { show };
 
   /* ---------------- prijava ---------------- */
   let authMode = 'login';
@@ -36,17 +35,17 @@
       try {
         if (authMode === 'login') {
           await Store.signIn(email, pass);
-          ls.set(GUEST_KEY, null); goHome();
+          ls.set(GUEST_KEY, null); enter();
         } else {
           const r = await Store.signUp(email, pass);
-          if (r.session) { ls.set(GUEST_KEY, null); goHome(); }
+          if (r.session) { ls.set(GUEST_KEY, null); enter(); }
           else msg('Račun je stvoren! Provjeri e-mail i potvrdi adresu, zatim se prijavi.', true);
         }
       } catch (err) {
         msg(translateErr(err));
       } finally { $('#auth-submit').disabled = false; }
     });
-    $('#btn-guest').addEventListener('click', () => { Store.useLocal(); ls.set(GUEST_KEY, '1'); goHome(); });
+    $('#btn-guest').addEventListener('click', () => { Store.useLocal(); ls.set(GUEST_KEY, '1'); enter(); });
   }
   function msg(t, ok) { const m = $('#auth-msg'); m.textContent = t; m.classList.toggle('ok', !!ok); }
   function translateErr(e) {
@@ -99,26 +98,45 @@
     YS_TEMPLATES.TEMPLATES.forEach(t => tg.append(Editor.templateCard(t, () => createFromTemplate(t))));
 
     $('#home-search').addEventListener('input', renderDesigns);
+    document.querySelectorAll('.htab').forEach(b => b.addEventListener('click', () => setHomeTab(b.dataset.htab)));
     $('#btn-logout').addEventListener('click', async () => {
       await Store.signOut(); ls.set(GUEST_KEY, null); location.hash = ''; show('auth');
     });
   }
 
-  async function goHome() {
+  /* nakon prijave (ili "bez računa"): učitaj brendove i otvori ono što je u adresi */
+  async function enter() {
     // pričekaj fontove prije prvih sličica predložaka
     await Promise.all(['Unbounded', 'Raleway', 'Lato'].map(f => YS.loadFont(f)));
     await Brands.load();
     setupHome();
-    Brands.renderHomeCards();
     $('#user-label').textContent = Store.mode === 'cloud' ? Store.user.email : 'Lokalno (bez računa)';
     $('#btn-logout').textContent = Store.mode === 'cloud' ? 'Odjava' : (Store.cloudConfigured ? 'Prijava' : 'Izlaz');
-    if (location.hash.startsWith('#/d/')) {
-      const id = location.hash.slice(4);
-      try { const d = await Store.getDesign(id); if (d) return openDesign(d, false); } catch (e) { /* ok */ }
+    const h = location.hash;
+    if (h.startsWith('#/d/')) {
+      try {
+        const d = await Store.getDesign(h.slice(4));
+        if (d) { await Projects.setContext(d.project_id); return openDesign(d, false); }
+      } catch (e) { /* ok */ }
     }
-    location.hash = '';
+    if (h.startsWith('#/p/')) return Projects.openProject(h.slice(4));
+    goHome(h === '#/projekti' ? 'projects' : h === '#/brendovi' ? 'brands' : 'home');
+  }
+
+  let homeTab = 'home';
+  function goHome(tab) {
     show('home');
-    loadDesigns();
+    setHomeTab(tab || homeTab);
+  }
+  function setHomeTab(tab) {
+    homeTab = tab;
+    document.querySelectorAll('.htab').forEach(b => b.classList.toggle('active', b.dataset.htab === tab));
+    document.querySelectorAll('[data-hpane]').forEach(p => p.classList.toggle('hidden', p.dataset.hpane !== tab));
+    document.querySelector('.home-search').style.visibility = tab === 'home' ? 'visible' : 'hidden';
+    history.replaceState(null, '', location.pathname + location.search + (tab === 'projects' ? '#/projekti' : tab === 'brands' ? '#/brendovi' : ''));
+    if (tab === 'home') loadDesigns();
+    if (tab === 'projects') Projects.renderList();
+    if (tab === 'brands') Brands.renderHomeCards();
   }
 
   async function loadDesigns() {
@@ -168,20 +186,23 @@
   }
 
   async function openDesign(d, setHash = true, isNew = false) {
+    await Projects.setContext(d.project_id);
     show('editor');
     await Editor.open(d);
     if (isNew) Editor.save();
     if (setHash) history.replaceState(null, '', '#/d/' + d.id);
   }
 
-  Editor.onExit = () => { history.replaceState(null, '', location.pathname + location.search); show('home'); loadDesigns(); Brands.renderHomeCards(); };
+  Editor.onExit = () => { if (!Projects.handleEditorExit()) goHome(); };
+  window.YSApp = { show, goHome, openDesign };
 
   /* ---------------- pokretanje ---------------- */
   async function boot() {
     setupAuth();
     Brands.bind();
+    Projects.bind();
     try { await Store.init(); } catch (e) { console.warn(e); }
-    if (Store.mode === 'cloud' || ls.get(GUEST_KEY) === '1') goHome();
+    if (Store.mode === 'cloud' || ls.get(GUEST_KEY) === '1') enter();
     else show('auth');
   }
   boot();

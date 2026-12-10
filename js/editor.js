@@ -201,7 +201,7 @@
     fitZoom();
     renderAllThumbs();
     loadUploads();
-    Brands.renderEditorPanel(); Brands.renderBgSwatches();
+    Brands.renderEditorPanel(); Brands.renderBgSwatches(); Projects.renderEditorAssets();
   }
 
   async function loadPage(i) {
@@ -1267,6 +1267,7 @@
     document.querySelectorAll('.panel-section').forEach(s => s.classList.toggle('hidden', s.dataset.section !== name));
     if (name === 'layers') refreshLayers();
     if (name === 'brand') Brands.renderEditorPanel();
+    if (name === 'uploads') Projects.renderEditorAssets();
     if (name === 'background') Brands.renderBgSwatches();
   }
 
@@ -1408,6 +1409,6 @@
   }
 
   window.Editor = Object.assign(E, { open, save, templatePageToJSON, renderPage, templateCard, PROPS,
-    addImage, addText, setProp, setBgColor, insertSerialized, captureSelection,
+    addImage, addText, setProp, setBgColor, insertSerialized, captureSelection, scaleJSON,
     active: () => E.canvas && E.canvas.getActiveObject(), refreshCtx: () => buildCtx() });
 })();

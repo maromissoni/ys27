@@ -136,5 +136,58 @@
       H('Naslov', 0, 0, 600, 80, W), B('Kratki opis ispod naslova koji objašnjava više.', 0, 100, 600, 30, L) ] }
   ];
 
-  window.YS_TEMPLATES = { TEMPLATES, TEXT_COMBOS, H, S, B };
+  /* Paketi za kampanje: svaki stvara projekt s briefom i nizom dizajna.
+   * item: tpl = id predloška (ili null za prazan dizajn), size = id formata iz YS.SIZES,
+   *       day = koliko dana nakon početka kampanje se objavljuje */
+  const CAMPAIGNS = [
+    {
+      id: 'regrutacija', name: 'Regrutacijska kampanja', icon: '📣',
+      desc: 'Otvorene prijave: objava, story, citat sudionika, LinkedIn i plakat.',
+      brief: { goal: 'Prikupiti što više kvalitetnih prijava.', message: 'Prijave su otvorene — postani dio tima!',
+        audience: 'Studenti 18–30', channels: ['Instagram', 'Facebook', 'LinkedIn', 'Tisak'] },
+      items: [
+        { tpl: 'prijave', size: 'ig-post', title: 'Objava — prijave otvorene', channel: 'Instagram', day: 0 },
+        { tpl: 'story', size: 'ig-story', title: 'Story — najava', channel: 'Instagram', day: 1 },
+        { tpl: 'citat', size: 'ig-post', title: 'Citat sudionika', channel: 'Instagram', day: 4 },
+        { tpl: 'linkedin', size: 'li-banner', title: 'LinkedIn banner', channel: 'LinkedIn', day: 0 },
+        { tpl: 'prijave', size: 'fb-post', title: 'Facebook objava', channel: 'Facebook', day: 2 },
+        { tpl: 'plakat', size: 'a4', title: 'Plakat za faks', channel: 'Tisak', day: 0 },
+        { tpl: 'story', size: 'ig-story', title: 'Story — zadnji dan za prijave', channel: 'Instagram', day: 13 }
+      ]
+    },
+    {
+      id: 'dogadaj', name: 'Najava događaja', icon: '🎤',
+      desc: 'Događaj s govornicima: najava, govornici, Facebook događaj, prezentacija i certifikat.',
+      brief: { goal: 'Napuniti dvoranu i podići vidljivost događaja.', message: 'Mladi. Ideje. Utjecaj.',
+        audience: 'Mladi i partneri', channels: ['Instagram', 'Facebook', 'Prezentacija', 'Tisak'] },
+      items: [
+        { tpl: 'story', size: 'ig-story', title: 'Story — save the date', channel: 'Instagram', day: 0 },
+        { tpl: 'prijave', size: 'fb-event', title: 'Naslovna Facebook događaja', channel: 'Facebook', day: 0 },
+        { tpl: 'govornik', size: 'ig-portrait', title: 'Govornik #1', channel: 'Instagram', day: 3 },
+        { tpl: 'govornik', size: 'ig-portrait', title: 'Govornik #2', channel: 'Instagram', day: 5 },
+        { tpl: 'govornik', size: 'ig-portrait', title: 'Govornik #3', channel: 'Instagram', day: 7 },
+        { tpl: 'prezentacija', size: 'presentation', title: 'Prezentacija na događaju', channel: 'Prezentacija', day: 14 },
+        { tpl: 'certifikat', size: 'certificate', title: 'Certifikat sudionika', channel: 'Tisak', day: 14 }
+      ]
+    },
+    {
+      id: 'forum', name: 'Forum / konferencija', icon: '🏛',
+      desc: 'Veliki događaj: plakat, LinkedIn, objave, story, akreditacija, prezentacija i certifikat.',
+      brief: { goal: 'Predstaviti forum partnerima i sudionicima.', message: 'Forum mladih o budućnosti rada, obrazovanja i održivosti.',
+        audience: 'Studenti, partneri, mediji', channels: ['Instagram', 'LinkedIn', 'Web', 'Tisak', 'Prezentacija'] },
+      items: [
+        { tpl: 'plakat', size: 'poster', title: 'Glavni plakat', channel: 'Tisak', day: 0 },
+        { tpl: 'linkedin', size: 'li-banner', title: 'LinkedIn banner', channel: 'LinkedIn', day: 0 },
+        { tpl: 'prijave', size: 'ig-post', title: 'Objava — kotizacije otvorene', channel: 'Instagram', day: 1 },
+        { tpl: 'govornik', size: 'ig-portrait', title: 'Govornik — najava', channel: 'Instagram', day: 4 },
+        { tpl: 'citat', size: 'ig-post', title: 'Citat govornika', channel: 'Instagram', day: 6 },
+        { tpl: 'story', size: 'ig-story', title: 'Story — odbrojavanje', channel: 'Instagram', day: 10 },
+        { tpl: null, size: 'badge', title: 'Akreditacija', channel: 'Tisak', day: 12 },
+        { tpl: 'prezentacija', size: 'presentation', title: 'Uvodna prezentacija', channel: 'Prezentacija', day: 14 },
+        { tpl: 'certifikat', size: 'certificate', title: 'Certifikat', channel: 'Tisak', day: 14 }
+      ]
+    }
+  ];
+
+  window.YS_TEMPLATES = { TEMPLATES, TEXT_COMBOS, CAMPAIGNS, H, S, B };
 })();

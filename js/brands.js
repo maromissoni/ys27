@@ -67,11 +67,15 @@
     return b;
   }
 
-  const B = { list: [], activeId: null, loaded: false, timers: {}, editing: null, returnTo: 'home' };
+  const B = { list: [], shared: [], activeId: null, loaded: false, timers: {}, editing: null, returnTo: 'home' };
 
   async function load() {
     try {
-      B.list = (await Store.listBrands()).map(normalize);
+      const all = (await Store.listBrands()).map(normalize);
+      const me = Store.mode === 'cloud' && Store.user ? Store.user.id : null;
+      // brendovi drugih korisnika vidljivi su samo kroz zajedničke projekte (samo za čitanje)
+      B.list = all.filter(b => !me || !b.user_id || b.user_id === me);
+      B.shared = all.filter(b => me && b.user_id && b.user_id !== me);
       if (!B.list.length) B.list = [normalize(await Store.saveBrand(ys27Brand()))];
     } catch (e) {
       console.error(e);
@@ -85,10 +89,11 @@
   }
 
   function registerAllFonts() {
-    B.list.forEach(b => b.data.customFonts.forEach(f => YS.registerFont(f.family, f.url)));
+    [...B.list, ...B.shared].forEach(b => b.data.customFonts.forEach(f => YS.registerFont(f.family, f.url)));
   }
 
-  const active = () => B.list.find(b => b.id === B.activeId) || B.list[0];
+  const active = () => B.list.find(b => b.id === B.activeId) || B.shared.find(b => b.id === B.activeId) || B.list[0];
+  const byId = id => B.list.find(b => b.id === id) || B.shared.find(b => b.id === id);
   function setActive(id) { B.activeId = id; ls.set(ACTIVE_KEY, id); }
 
   function colors() {
@@ -201,7 +206,7 @@
     const back = B.returnTo;
     B.editing = null;
     if (back === 'editor') { YSApp.show('editor'); renderEditorPanel(); Editor.refreshCtx && Editor.refreshCtx(); }
-    else { YSApp.show('home'); renderHomeCards(); }
+    else YSApp.goHome('brands');
   }
 
   function renderBrandView() {
@@ -344,10 +349,13 @@
     const box = $('#brand-panel'); if (!box || !B.loaded) return;
     box.innerHTML = '';
     const a = active();
-    const sel = el('select', { class: 'brand-select' }, ...B.list.map(b => el('option', { value: b.id, selected: b.id === a.id }, b.name)));
+    const sel = el('select', { class: 'brand-select' },
+      ...B.list.map(b => el('option', { value: b.id, selected: b.id === a.id }, b.name)),
+      ...B.shared.map(b => el('option', { value: b.id, selected: b.id === a.id }, b.name + ' (projekt)')));
+    const isShared = B.shared.some(b => b.id === a.id);
     sel.addEventListener('change', () => { setActive(sel.value); renderEditorPanel(); renderBgSwatches(); Editor.refreshCtx(); });
     box.append(el('div', { class: 'brand-pick' }, sel,
-      el('button', { class: 'btn btn-ghost btn-sm', onclick: async () => { await Editor.save(); openBrand(active().id, 'editor'); } }, 'Uredi')));
+      isShared ? null : el('button', { class: 'btn btn-ghost btn-sm', onclick: async () => { await Editor.save(); openBrand(active().id, 'editor'); } }, 'Uredi')));
 
     // palete
     box.append(el('h3', {}, 'Boje'));
@@ -385,7 +393,7 @@
     a.data.elements.forEach(x => eg.append(assetTile(x, { title: 'Dodaj ' + (x.name || 'element'),
       onClick: () => x.type === 'fabric' ? Editor.insertSerialized(x.objects) : Editor.addImage(x.url) })));
     if (a.data.elements.length) box.append(eg);
-    box.append(el('button', { class: 'btn btn-ghost btn-block', style: 'margin-top:8px', onclick: async () => {
+    if (!isShared) box.append(el('button', { class: 'btn btn-ghost btn-block', style: 'margin-top:8px', onclick: async () => {
       const cap = Editor.captureSelection();
       if (!cap) return toast('Najprije odaberi jedan ili više objekata na platnu.');
       const name = prompt('Naziv elementa:', 'Element ' + (a.data.elements.length + 1));
@@ -412,5 +420,5 @@
   }
 
   window.Brands = { load, active, colors, font, customFontFamilies, setActive, renderHomeCards, renderEditorPanel, renderBgSwatches,
-    openBrand, bind, flushAll, get list() { return B.list; } };
+    openBrand, bind, flushAll, byId, get list() { return B.list; }, get shared() { return B.shared; } };
 })();

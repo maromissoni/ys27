@@ -9,7 +9,7 @@
   const BUCKET = cfg.STORAGE_BUCKET || 'uploads';
 
   /* ---------- mali IndexedDB omotač ---------- */
-  const DB_NAME = 'ys27', DB_VER = 2;
+  const DB_NAME = 'ys27', DB_VER = 3;
   let dbp = null;
   function db() {
     if (dbp) return dbp;
@@ -20,6 +20,7 @@
         if (!d.objectStoreNames.contains('designs')) d.createObjectStore('designs', { keyPath: 'id' });
         if (!d.objectStoreNames.contains('uploads')) d.createObjectStore('uploads', { keyPath: 'id' });
         if (!d.objectStoreNames.contains('brands')) d.createObjectStore('brands', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('projects')) d.createObjectStore('projects', { keyPath: 'id' });
       };
       req.onsuccess = () => res(req.result);
       req.onerror = () => rej(req.error);
@@ -101,16 +102,21 @@
     useLocal() { this.mode = 'local'; this.user = null; },
 
     /* ---------- dizajni ---------- */
-    async listDesigns() {
+    // projectId: undefined = osobni dizajni (bez projekta), string = dizajni tog projekta
+    async listDesigns(projectId) {
+      const cols = 'id,title,width,height,thumbnail,updated_at,project_id,status,publish_at,channel,user_id';
       if (this.mode === 'cloud') {
-        const { data, error } = await sb.from('designs')
-          .select('id,title,width,height,thumbnail,updated_at').order('updated_at', { ascending: false });
+        let q = sb.from('designs').select(cols).order('updated_at', { ascending: false });
+        q = projectId ? q.eq('project_id', projectId) : q.is('project_id', null);
+        const { data, error } = await q;
         if (error) throw error;
         return data;
       }
       const all = await idb('designs', 'readonly', s => s.getAll());
-      return (all || []).map(d => ({ id: d.id, title: d.title, width: d.width, height: d.height,
-        thumbnail: d.thumbnail, updated_at: d.updated_at }))
+      return (all || []).filter(d => projectId ? d.project_id === projectId : !d.project_id)
+        .map(d => ({ id: d.id, title: d.title, width: d.width, height: d.height, thumbnail: d.thumbnail,
+          updated_at: d.updated_at, project_id: d.project_id || null, status: d.status || 'draft',
+          publish_at: d.publish_at || null, channel: d.channel || null }))
         .sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
     },
 
@@ -125,7 +131,8 @@
 
     async saveDesign(d) {
       const rec = { id: d.id || uid(), title: d.title || 'Bez naslova', width: d.width, height: d.height,
-        pages: d.pages, thumbnail: d.thumbnail || null, updated_at: new Date().toISOString() };
+        pages: d.pages, thumbnail: d.thumbnail || null, updated_at: new Date().toISOString(),
+        project_id: d.project_id || null, status: d.status || 'draft', publish_at: d.publish_at || null, channel: d.channel || null };
       if (this.mode === 'cloud') {
         const { error } = await sb.from('designs').upsert(rec);
         if (error) throw error;
@@ -133,6 +140,18 @@
         await idb('designs', 'readwrite', s => s.put(rec));
       }
       return rec;
+    },
+
+    /* Promijeni samo podatke o dizajnu (status, datum, kanal, naslov) bez stranica */
+    async patchDesign(id, fields) {
+      const f = { ...fields, updated_at: new Date().toISOString() };
+      if (this.mode === 'cloud') {
+        const { error } = await sb.from('designs').update(f).eq('id', id);
+        if (error) throw error;
+        return;
+      }
+      const d = await idb('designs', 'readonly', s => s.get(id));
+      if (d) await idb('designs', 'readwrite', s => s.put({ ...d, ...f }));
     },
 
     async deleteDesign(id) {
@@ -147,6 +166,65 @@
     async duplicateDesign(id) {
       const d = await this.getDesign(id);
       return this.saveDesign({ ...d, id: uid(), title: d.title + ' (kopija)' });
+    },
+
+    /* ---------- projekti (kampanje) ---------- */
+    async listProjects() {
+      if (this.mode === 'cloud') {
+        const { data, error } = await sb.from('projects').select('*').order('updated_at', { ascending: false });
+        if (error) throw error;
+        return data;
+      }
+      const all = await idb('projects', 'readonly', s => s.getAll());
+      return (all || []).sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
+    },
+
+    async getProject(id) {
+      if (this.mode === 'cloud') {
+        const { data, error } = await sb.from('projects').select('*').eq('id', id).single();
+        if (error) throw error;
+        return data;
+      }
+      return idb('projects', 'readonly', s => s.get(id));
+    },
+
+    async saveProject(p) {
+      const now = new Date().toISOString();
+      const rec = { id: p.id || uid(), name: p.name || 'Nova kampanja', data: p.data || {}, created_at: p.created_at || now, updated_at: now };
+      if (this.mode === 'cloud') {
+        const { data, error } = await sb.from('projects').upsert(rec).select().single();
+        if (error) throw error;
+        return data;
+      }
+      rec.owner_id = 'local';
+      await idb('projects', 'readwrite', s => s.put(rec));
+      return rec;
+    },
+
+    async deleteProject(id) {
+      const designs = await this.listDesigns(id);
+      for (const d of designs) await this.deleteDesign(d.id);
+      if (this.mode === 'cloud') {
+        const { error } = await sb.from('projects').delete().eq('id', id);
+        if (error) throw error;
+      } else {
+        await idb('projects', 'readwrite', s => s.delete(id));
+      }
+    },
+
+    async listMembers(projectId) {
+      if (this.mode !== 'cloud') return [];
+      const { data, error } = await sb.from('project_members').select('*').eq('project_id', projectId).order('created_at');
+      if (error) throw error;
+      return data;
+    },
+    async addMember(projectId, email) {
+      const { error } = await sb.from('project_members').insert({ project_id: projectId, email: email.trim().toLowerCase(), role: 'editor' });
+      if (error) throw error;
+    },
+    async removeMember(projectId, email) {
+      const { error } = await sb.from('project_members').delete().eq('project_id', projectId).eq('email', email);
+      if (error) throw error;
     },
 
     newId: uid,
