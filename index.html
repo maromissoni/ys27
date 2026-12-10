@@ -46,6 +46,11 @@
 <section id="view-home" class="view hidden">
   <header class="home-top">
     <img src="assets/logo.svg" alt="YS27" class="home-logo">
+    <nav class="home-tabs" role="tablist">
+      <button class="htab active" data-htab="home">Početna</button>
+      <button class="htab" data-htab="projects">Projekti</button>
+      <button class="htab" data-htab="brands">Brendovi</button>
+    </nav>
     <div class="home-search">
       <input type="search" id="home-search" placeholder="Pretraži svoje dizajne…">
     </div>
@@ -55,7 +60,7 @@
     </div>
   </header>
 
-  <main class="home-main">
+  <main class="home-main" data-hpane="home">
     <section class="hero">
       <div>
         <h1>Što ćemo danas dizajnirati?</h1>
@@ -63,9 +68,6 @@
       </div>
       <div class="hero-shapes" aria-hidden="true"></div>
     </section>
-
-    <h2 class="section-title">Brendovi</h2>
-    <div class="brand-grid" id="brand-grid"></div>
 
     <h2 class="section-title">Formati</h2>
     <div class="size-grid" id="size-grid"></div>
@@ -84,6 +86,41 @@
     <div class="design-grid" id="design-grid"></div>
     <p class="muted" id="no-designs" hidden>Još nemaš dizajna. Odaberi format gore i kreni!</p>
   </main>
+
+  <main class="home-main hidden" data-hpane="projects">
+    <div class="pane-head">
+      <div><h1>Projekti</h1><p class="muted">Kampanje: svi dizajni, brief, brend, resursi, tim i plan objava na jednom mjestu.</p></div>
+    </div>
+    <div class="project-grid" id="project-grid"></div>
+  </main>
+
+  <main class="home-main hidden" data-hpane="brands">
+    <div class="pane-head">
+      <div><h1>Brendovi</h1><p class="muted">Palete, fontovi, logotipi i elementi koje koristiš u dizajnima.</p></div>
+    </div>
+    <div class="brand-grid" id="brand-grid"></div>
+  </main>
+</section>
+
+<!-- ============ PROJEKT ============ -->
+<section id="view-project" class="view hidden">
+  <header class="home-top brand-top">
+    <button class="icon-btn" id="project-back" title="Natrag na projekte"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <img src="assets/logo.svg" alt="YS27" class="home-logo">
+    <input type="text" id="project-name" class="brand-name-input" aria-label="Naziv kampanje">
+    <span class="muted tiny" id="project-status"></span>
+    <div class="spacer"></div>
+    <button class="btn btn-ghost btn-sm" id="project-delete">Obriši kampanju</button>
+    <button class="btn btn-primary btn-sm" id="project-export">Preuzmi kampanju (ZIP)</button>
+  </header>
+  <nav class="project-tabs">
+    <button class="ptab active" data-ptab="designs">Dizajni</button>
+    <button class="ptab" data-ptab="calendar">Kalendar objava</button>
+    <button class="ptab" data-ptab="brief">Brief</button>
+    <button class="ptab" data-ptab="assets">Resursi</button>
+    <button class="ptab" data-ptab="team">Tim</button>
+  </nav>
+  <main class="home-main" id="project-main"></main>
 </section>
 
 <!-- ============ BREND ============ -->
@@ -188,6 +225,7 @@
           <strong>Prenesi slike</strong>
           <span class="tiny">ili ih povuci ovdje / na platno</span>
         </label>
+        <div id="project-assets"></div>
         <div class="upload-grid" id="upload-grid"></div>
       </div>
 
@@ -271,12 +309,14 @@
 <script src="js/vendor/fabric.min.js"></script>
 <script src="js/vendor/jspdf.umd.min.js"></script>
 <script src="js/vendor/supabase.js"></script>
+<script src="js/vendor/jszip.min.js"></script>
 <script src="js/config.js"></script>
 <script src="js/brand.js"></script>
 <script src="js/store.js"></script>
 <script src="js/brands.js"></script>
 <script src="js/templates.js"></script>
 <script src="js/editor.js"></script>
+<script src="js/projects.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

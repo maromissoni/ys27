@@ -19,6 +19,7 @@ Objave za društvene mreže, storyje, plakate, prezentacije, certifikate — sve
 - **Promjena veličine** dizajna (s prilagodbom sadržaja ili kao kopija)
 - **Preuzimanje:** PNG (i proziran), JPG, PDF (više stranica), SVG, YS27 datoteka (.json) za uvoz
 - **Brendovi:** stvori koliko god brendova želiš — svaki ima **palete boja**, **fontove** (naslov, podnaslov, tijelo + prijenos vlastitih .ttf/.otf/.woff/.woff2), **logotipe** i **elemente** (prijenos grafika ili "Spremi odabir kao element" iz uređivača). Aktivni brend puni birače boja, popis fontova i panel Brend u uređivaču.
+- **Projekti (kampanje):** svi dizajni kampanje na jednom mjestu, **brief** (cilj, poruka, publika, kanali, datumi), povezani **brend**, zajednički **resursi**, **tim** (poziv po e-mailu), **status** po dizajnu (Skica → Na pregledu → Odobreno → Objavljeno), **kalendar objava** (povuci za promjenu datuma), **Verzije** (isti dizajn u drugim formatima), **paketi kampanja** (Regrutacija, Najava događaja, Forum) i **izvoz cijele kampanje** u ZIP s planom objava (CSV)
 - **Računi i oblak** (Supabase) ili rad bez računa (sprema u preglednik)
 
 ### Prečaci
@@ -70,9 +71,10 @@ js/brand.js           boje, fontovi, formati, oblici i mozaik generator
 js/templates.js       predlošci — ovdje dodaješ nove
 js/store.js           spremanje (Supabase ili IndexedDB)
 js/brands.js          brendovi: palete, fontovi, logotipi, elementi
+js/projects.js        projekti/kampanje: brief, tim, kalendar, verzije, ZIP izvoz
 js/editor.js          uređivač (Fabric.js)
 js/app.js             prijava, početna, usmjeravanje
-js/vendor/            Fabric.js, jsPDF, supabase-js (lokalne kopije)
+js/vendor/            Fabric.js, jsPDF, JSZip, supabase-js (lokalne kopije)
 fonts/, css/fonts.css fontovi identiteta (Unbounded, Raleway, Lato)
 assets/               logo (zamijeni logo.svg / logo-white.svg pravim logom)
 supabase/schema.sql   baza za oblak
@@ -83,6 +85,7 @@ supabase/schema.sql   baza za oblak
 - **Novi predložak:** u `js/templates.js` dodaj objekt u `TEMPLATES` (pogledaj postojeće).
 - **Nova boja ili font:** `js/brand.js` → `COLORS`, `FONTS`.
 - **Novi format:** `js/brand.js` → `SIZES`.
+- **Novi paket kampanje:** `js/templates.js` → `CAMPAIGNS`.
 - **Novi oblik:** `js/brand.js` → `SHAPES` (SVG path u kutiji 100×100).
 
 Biblioteke (u `js/vendor/`): [Fabric.js 5](http://fabricjs.com), [jsPDF](https://github.com/parallax/jsPDF), [supabase-js](https://github.com/supabase/supabase-js).
