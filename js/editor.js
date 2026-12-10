@@ -14,7 +14,7 @@
   };
   const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2400); };
 
-  const PROPS = ['name', 'frame', 'locked', 'selectable', 'evented', 'hasControls', 'lockMovementX', 'lockMovementY',
+  const PROPS = ['name', 'frame', 'isSvg', 'locked', 'selectable', 'evented', 'hasControls', 'lockMovementX', 'lockMovementY',
     'lockScalingX', 'lockScalingY', 'lockRotation', 'crossOrigin', 'excludeFromExport'];
   const BG_NAME = '__bg';
 
@@ -394,10 +394,49 @@
     addCentered(makeMosaic(cell, cols, rows, seed));
   }
 
+  /* ---------- SVG kao uredivi vektori ---------- */
+  const isSvgUrl = url => /^data:image\/svg\+xml/i.test(url) || /\.svg(\?|#|$)/i.test(url);
+
+  async function loadSvgObject(url) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('SVG se nije učitao');
+    const text = await r.text();
+    return new Promise((res, rej) => fabric.loadSVGFromString(text, (objects, options) => {
+      const list = (objects || []).filter(Boolean);
+      if (!list.length) return rej(new Error('SVG je prazan'));
+      const obj = list.length === 1 && !options.viewBoxWidth ? list[0] : fabric.util.groupSVGElements(list, options);
+      obj.set({ isSvg: true, name: 'Grafika (SVG)' });
+      res(obj);
+    }));
+  }
+
+  async function addSvg(url, point, replace) {
+    const obj = await loadSvgObject(url);
+    // uvijek smislena veličina: ~40 % kraće stranice (ili veličina slike koju zamjenjuje)
+    const target = replace ? Math.max(replace.getScaledWidth(), replace.getScaledHeight()) : Math.min(W(), H()) * 0.4;
+    const s = target / Math.max(obj.getScaledWidth(), obj.getScaledHeight());
+    obj.set({ scaleX: obj.scaleX * s, scaleY: obj.scaleY * s });
+    if (replace) {
+      obj.set({ angle: replace.angle, flipX: replace.flipX, flipY: replace.flipY, opacity: replace.opacity });
+      obj.setPositionByOrigin(replace.getCenterPoint(), 'center', 'center');
+      const idx = E.canvas.getObjects().indexOf(replace);
+      E.restoring = true; E.canvas.remove(replace); E.restoring = false;
+      E.canvas.insertAt(obj, idx);
+      E.canvas.setActiveObject(obj); E.canvas.requestRenderAll();
+      return obj;
+    }
+    if (point) { obj.setPositionByOrigin(point, 'center', 'center'); E.canvas.add(obj); E.canvas.setActiveObject(obj); E.canvas.requestRenderAll(); }
+    else addCentered(obj);
+    return obj;
+  }
+
   async function addImage(url, point) {
     try {
-      const img = await loadImage(url);
       const active = E.canvas.getActiveObject();
+      if (isSvgUrl(url) && !(active && active.frame)) {
+        try { return await addSvg(url, point); } catch (e) { console.warn('SVG kao vektor nije uspio, dodajem kao sliku', e); }
+      }
+      const img = await loadImage(url);
       if (active && active.frame) return fillFrame(active, img);
       const s = Math.min(0.6 * W() / img.width, 0.6 * H() / img.height, 1);
       img.set({ scaleX: s, scaleY: s, name: 'Slika' });
@@ -841,7 +880,87 @@
       img.set('clipPath', null); E.canvas.requestRenderAll(); record(); markDirty(); buildCtx();
     } }, 'Izvadi iz okvira'));
     tools.push(el('button', { class: 'btn btn-ghost btn-sm', onclick: () => setBgImage(img.getSrc()).then(() => { E.canvas.remove(img); }) }, 'Postavi kao pozadinu'));
+    const src = img.getSrc ? img.getSrc() : '';
+    if (isSvgUrl(src) && !img.clipPath) tools.unshift(el('button', { class: 'btn btn-primary btn-sm', title: 'Omogućuje promjenu boja i oštru promjenu veličine',
+      onclick: async () => {
+        try { await addSvg(src, null, img); record(); markDirty(); refreshLayers(); buildCtx(); toast('Grafika je sada uređiva — promijeni joj boje.'); }
+        catch (e) { toast('Pretvaranje nije uspjelo: ' + e.message); }
+      } }, 'Pretvori u uredivu grafiku'));
     return tools;
+  }
+
+  /* Boje grafike: sve boje u SVG-u, svaka se mijenja zasebno (kao u Canvi) */
+  function svgLeaves(o) { return o.type === 'group' ? o.getObjects().flatMap(svgLeaves) : [o]; }
+  function svgColorMap(o) {
+    const map = new Map();
+    svgLeaves(o).forEach(leaf => ['fill', 'stroke'].forEach(prop => {
+      const v = leaf[prop];
+      if (!v || typeof v !== 'string' || v === 'none' || v === 'transparent') return;
+      let hex; try { hex = '#' + new fabric.Color(v).toHex().toUpperCase(); } catch (e) { return; }
+      if (!map.has(hex)) map.set(hex, []);
+      map.get(hex).push([leaf, prop]);
+    }));
+    return map;
+  }
+  function recolorSvg(o, from, to, final) {
+    const targets = svgColorMap(o).get(from) || [];
+    targets.forEach(([leaf, prop]) => { leaf.set(prop, to); leaf.dirty = true; });
+    o.dirty = true;
+    E.canvas.requestRenderAll();
+    if (final !== false) { record(); markDirty(); }
+  }
+  function svgTools(o) {
+    const map = svgColorMap(o);
+    const tools = [el('span', { class: 'ctx-hint' }, 'Boje grafike:')];
+    let i = 0;
+    map.forEach((_, hex) => {
+      if (i++ >= 12) return;
+      let cur = hex;
+      tools.push(colorChip(hex, (v, fin) => {
+        if (!v) return;
+        const nv = '#' + new fabric.Color(v).toHex().toUpperCase();
+        recolorSvg(o, cur, nv, fin); cur = nv;
+        if (fin !== false) buildCtx();
+      }, { title: 'Zamijeni boju ' + hex }));
+    });
+    if (map.size > 1) tools.push(colorChip(null, (v, fin) => {
+      if (!v) return;
+      svgLeaves(o).forEach(l => ['fill', 'stroke'].forEach(p => { if (l[p] && typeof l[p] === 'string' && l[p] !== 'none') { l.set(p, v); l.dirty = true; } }));
+      o.dirty = true; E.canvas.requestRenderAll();
+      if (fin !== false) { record(); markDirty(); buildCtx(); }
+    }, { title: 'Sve u jednu boju' }));
+    if (!map.size) tools.push(el('span', { class: 'ctx-hint' }, 'nema boja za promjenu'));
+    if (o.type === 'group') tools.push(sep(), el('button', { class: 'btn btn-ghost btn-sm', onclick: ungroup, title: 'Razdvoji na dijelove za zasebno uređivanje' }, 'Razgrupiraj'));
+    return tools;
+  }
+
+  /* Točna veličina u pikselima */
+  function sizeTools(a) {
+    if (a.type === 'activeSelection') return null;
+    const w = el('input', { type: 'number', min: 1, value: Math.round(a.getScaledWidth()) });
+    const h = el('input', { type: 'number', min: 1, value: Math.round(a.getScaledHeight()) });
+    const lock = el('input', { type: 'checkbox', checked: true });
+    const apply = which => {
+      const nw = parseFloat(w.value), nh = parseFloat(h.value);
+      if (!(nw > 0) || !(nh > 0)) return;
+      const center = a.getCenterPoint();
+      if (lock.checked) {
+        const k = which === 'w' ? nw / a.getScaledWidth() : nh / a.getScaledHeight();
+        a.set({ scaleX: a.scaleX * k, scaleY: a.scaleY * k });
+      } else {
+        a.set({ scaleX: nw / a.width, scaleY: nh / a.height });
+      }
+      a.setPositionByOrigin(center, 'center', 'center'); a.setCoords();
+      w.value = Math.round(a.getScaledWidth()); h.value = Math.round(a.getScaledHeight());
+      E.canvas.requestRenderAll(); record(); markDirty();
+    };
+    w.addEventListener('change', () => apply('w'));
+    h.addEventListener('change', () => apply('h'));
+    const box = el('div', { style: 'display:flex;flex-direction:column;gap:10px;min-width:220px' },
+      el('strong', {}, 'Veličina (px)'),
+      el('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:8px' }, el('label', {}, 'Širina', w), el('label', {}, 'Visina', h)),
+      el('label', { class: 'row' }, lock, 'Zadrži omjer'));
+    return pop(el('button', { class: 'btn btn-ghost btn-sm', title: 'Točna veličina' }, 'Veličina'), box);
   }
 
   function multiTools() {
@@ -892,14 +1011,16 @@
       return;
     }
     let tools = [];
-    if (a.type === 'activeSelection' || a.type === 'group') {
+    if (a.isSvg && a.type === 'group') tools = svgTools(a);
+    else if (a.type === 'activeSelection' || a.type === 'group') {
       tools = multiTools();
       if (a.type === 'activeSelection' && a.getObjects().every(o => o.type === 'textbox')) tools.push(sep(), ...textTools(a.getObjects()[0]));
     }
     else if (a.type === 'textbox' || a.type === 'i-text') tools = textTools(a);
     else if (a.type === 'image') tools = imageTools(a);
     else tools = shapeTools(a);
-    bar.append(...tools, ...commonTools(a));
+    const size = a.type === 'textbox' ? null : sizeTools(a);
+    bar.append(...tools, ...(size ? [sep(), size] : []), ...commonTools(a));
   }
 
   /* ============================================================

@@ -48,6 +48,10 @@
 
   /* Smanji sliku prije spremanja (štedi prostor) */
   function downscale(file, max = 2400, quality = 0.9) {
+    if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '')) {
+      // SVG ostaje vektor (ne pretvaramo ga u sliku)
+      return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res({ dataUrl: String(fr.result).replace(/^data:[^;,]*/, 'data:image/svg+xml'), blob: file, type: 'image/svg+xml' }); fr.onerror = rej; fr.readAsDataURL(file); });
+    }
     return new Promise((res, rej) => {
       const fr = new FileReader();
       fr.onload = () => {
