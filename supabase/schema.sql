@@ -123,12 +123,12 @@ alter table public.projects enable row level security;
 alter table public.project_members enable row level security;
 
 drop policy if exists "Projekti - čitanje" on public.projects;
-create policy "Projekti - čitanje" on public.projects for select using (public.ys_can_access_project(id));
+create policy "Projekti - čitanje" on public.projects for select using (owner_id = auth.uid() or public.ys_can_access_project(id));
 drop policy if exists "Projekti - unos" on public.projects;
 create policy "Projekti - unos" on public.projects for insert with check (owner_id = auth.uid());
 drop policy if exists "Projekti - izmjena" on public.projects;
 create policy "Projekti - izmjena" on public.projects for update
-  using (public.ys_can_access_project(id)) with check (public.ys_can_access_project(id));
+  using (owner_id = auth.uid() or public.ys_can_access_project(id)) with check (owner_id = auth.uid() or public.ys_can_access_project(id));
 drop policy if exists "Projekti - brisanje" on public.projects;
 create policy "Projekti - brisanje" on public.projects for delete using (owner_id = auth.uid());
 
