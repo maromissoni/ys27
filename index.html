@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YS27 — dizajniraj bilo što</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ============ PRIJAVA ============ -->
+<section id="view-auth" class="view">
+  <div class="auth-wrap">
+    <div class="auth-art" aria-hidden="true">
+      <div class="mosaic-grid" id="auth-mosaic"></div>
+    </div>
+    <div class="auth-card">
+      <img src="assets/logo.svg" alt="YS27" class="auth-logo">
+      <h1>Dizajniraj bilo što.</h1>
+      <p class="muted">Objave, plakati, prezentacije i više — u vizualnom identitetu YS27.</p>
+
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-auth-tab="login">Prijava</button>
+        <button class="tab" data-auth-tab="signup">Registracija</button>
+      </div>
+
+      <form id="auth-form" autocomplete="on">
+        <label>E-mail<input type="email" id="auth-email" required autocomplete="email"></label>
+        <label>Lozinka<input type="password" id="auth-pass" required minlength="6" autocomplete="current-password"></label>
+        <button type="submit" class="btn btn-primary btn-block" id="auth-submit">Prijavi se</button>
+        <p class="auth-msg" id="auth-msg"></p>
+      </form>
+
+      <div class="divider"><span>ili</span></div>
+      <button class="btn btn-ghost btn-block" id="btn-guest">Nastavi bez računa</button>
+      <p class="tiny muted" id="cloud-note"></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ POČETNA ============ -->
+<section id="view-home" class="view hidden">
+  <header class="home-top">
+    <img src="assets/logo.svg" alt="YS27" class="home-logo">
+    <div class="home-search">
+      <input type="search" id="home-search" placeholder="Pretraži svoje dizajne…">
+    </div>
+    <div class="home-user">
+      <span id="user-label" class="muted"></span>
+      <button class="btn btn-ghost btn-sm" id="btn-logout">Odjava</button>
+    </div>
+  </header>
+
+  <main class="home-main">
+    <section class="hero">
+      <div>
+        <h1>Što ćemo danas dizajnirati?</h1>
+        <p>Odaberi format ili kreni od predloška.</p>
+      </div>
+      <div class="hero-shapes" aria-hidden="true"></div>
+    </section>
+
+    <h2 class="section-title">Brendovi</h2>
+    <div class="brand-grid" id="brand-grid"></div>
+
+    <h2 class="section-title">Formati</h2>
+    <div class="size-grid" id="size-grid"></div>
+
+    <div class="custom-size">
+      <span>Prilagođena veličina:</span>
+      <input type="number" id="custom-w" value="1200" min="50" max="8000"> ×
+      <input type="number" id="custom-h" value="800" min="50" max="8000"> px
+      <button class="btn btn-primary btn-sm" id="btn-custom">Stvori</button>
+    </div>
+
+    <h2 class="section-title">Predlošci</h2>
+    <div class="template-grid" id="home-templates"></div>
+
+    <h2 class="section-title">Moji dizajni</h2>
+    <div class="design-grid" id="design-grid"></div>
+    <p class="muted" id="no-designs" hidden>Još nemaš dizajna. Odaberi format gore i kreni!</p>
+  </main>
+</section>
+
+<!-- ============ BREND ============ -->
+<section id="view-brand" class="view hidden">
+  <header class="home-top brand-top">
+    <button class="icon-btn" id="brand-back" title="Natrag"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <img src="assets/logo.svg" alt="YS27" class="home-logo">
+    <input type="text" id="brand-name" class="brand-name-input" aria-label="Naziv brenda">
+    <span class="muted tiny" id="brand-status"></span>
+    <div class="spacer"></div>
+    <button class="btn btn-primary btn-sm" id="brand-activate">Postavi kao aktivni</button>
+  </header>
+  <main class="home-main" id="brand-main"></main>
+</section>
+
+<!-- ============ UREĐIVAČ ============ -->
+<section id="view-editor" class="view hidden">
+  <header class="ed-top">
+    <button class="icon-btn" id="btn-home" title="Početna">
+      <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <img src="assets/logo-white.svg" alt="YS27" class="ed-logo">
+    <input type="text" id="design-title" class="title-input" value="Bez naslova">
+    <span class="save-status" id="save-status"></span>
+    <div class="spacer"></div>
+    <button class="icon-btn" id="btn-undo" title="Poništi (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg></button>
+    <button class="icon-btn" id="btn-redo" title="Ponovi (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 000 10h3"/></svg></button>
+    <button class="btn btn-ghost btn-sm" id="btn-resize">Promijeni veličinu</button>
+    <button class="btn btn-ghost btn-sm" id="btn-present">▶ Prezentiraj</button>
+    <div class="dropdown">
+      <button class="btn btn-primary btn-sm" id="btn-download">Preuzmi ▾</button>
+      <div class="dropdown-menu" id="download-menu">
+        <label>Format
+          <select id="dl-format">
+            <option value="png">PNG</option>
+            <option value="jpg">JPG</option>
+            <option value="pdf">PDF</option>
+            <option value="svg">SVG</option>
+            <option value="json">YS27 datoteka (.json)</option>
+          </select>
+        </label>
+        <label>Stranice
+          <select id="dl-pages">
+            <option value="current">Trenutna stranica</option>
+            <option value="all">Sve stranice</option>
+          </select>
+        </label>
+        <label>Kvaliteta
+          <select id="dl-scale">
+            <option value="1">1×</option>
+            <option value="2" selected>2×</option>
+            <option value="3">3×</option>
+          </select>
+        </label>
+        <label class="row"><input type="checkbox" id="dl-transparent"> Prozirna pozadina (PNG)</label>
+        <button class="btn btn-primary btn-block" id="btn-do-download">Preuzmi</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="ed-body">
+    <!-- lijeva traka s karticama -->
+    <nav class="rail">
+      <button class="rail-btn active" data-panel="templates"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="4"/><rect x="3" y="13" width="8" height="8" rx="1"/><path d="M13 21a8 8 0 018-8v8z"/></svg><span>Predlošci</span></button>
+      <button class="rail-btn" data-panel="elements"><svg viewBox="0 0 24 24"><circle cx="7" cy="7" r="4"/><rect x="13" y="3" width="8" height="8"/><path d="M3 21l4-7 4 7z"/><path d="M13 21a8 8 0 018-8"/></svg><span>Elementi</span></button>
+      <button class="rail-btn" data-panel="text"><svg viewBox="0 0 24 24"><path d="M5 5h14M12 5v14M9 19h6"/></svg><span>Tekst</span></button>
+      <button class="rail-btn" data-panel="uploads"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></svg><span>Prijenosi</span></button>
+      <button class="rail-btn" data-panel="background"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/></svg><span>Pozadina</span></button>
+      <button class="rail-btn" data-panel="brand"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="9" r="1.5"/><circle cx="15" cy="9" r="1.5"/><circle cx="9" cy="15" r="1.5"/></svg><span>Brend</span></button>
+      <button class="rail-btn" data-panel="layers"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg><span>Slojevi</span></button>
+    </nav>
+
+    <aside class="panel" id="panel">
+      <div class="panel-section" data-section="templates">
+        <h3>Predlošci</h3>
+        <p class="tiny muted">Klik zamjenjuje trenutnu stranicu.</p>
+        <div class="template-grid small" id="ed-templates"></div>
+      </div>
+
+      <div class="panel-section hidden" data-section="elements">
+        <h3>Oblici</h3>
+        <div class="shape-grid" id="shape-grid"></div>
+        <h3>Mozaik uzorci</h3>
+        <div class="shape-grid" id="pattern-grid"></div>
+        <h3>Linije</h3>
+        <div class="shape-grid" id="line-grid"></div>
+      </div>
+
+      <div class="panel-section hidden" data-section="text">
+        <h3>Tekst</h3>
+        <button class="text-add h1" data-text="heading">Dodaj naslov</button>
+        <button class="text-add h2" data-text="subheading">Dodaj podnaslov</button>
+        <button class="text-add body" data-text="body">Dodaj malo tijela teksta</button>
+        <h3>Kombinacije</h3>
+        <div class="combo-grid" id="combo-grid"></div>
+      </div>
+
+      <div class="panel-section hidden" data-section="uploads">
+        <h3>Prijenosi</h3>
+        <label class="upload-drop" id="upload-drop">
+          <input type="file" id="upload-input" accept="image/*" multiple hidden>
+          <strong>Prenesi slike</strong>
+          <span class="tiny">ili ih povuci ovdje / na platno</span>
+        </label>
+        <div class="upload-grid" id="upload-grid"></div>
+      </div>
+
+      <div class="panel-section hidden" data-section="background">
+        <h3>Boje brenda</h3>
+        <div class="swatches" id="bg-brand-swatches"></div>
+        <h3>Boja pozadine</h3>
+        <div class="swatches" id="bg-swatches"></div>
+        <label class="row">Vlastita boja <input type="color" id="bg-color"></label>
+        <h3>Gradijenti</h3>
+        <div class="swatches" id="bg-gradients"></div>
+        <h3>Slika pozadine</h3>
+        <label class="btn btn-ghost btn-block">Odaberi sliku<input type="file" id="bg-image" accept="image/*" hidden></label>
+        <button class="btn btn-ghost btn-block" id="bg-clear-image">Ukloni sliku pozadine</button>
+      </div>
+
+      <div class="panel-section hidden" data-section="brand">
+        <div id="brand-panel"></div>
+      </div>
+
+      <div class="panel-section hidden" data-section="layers">
+        <h3>Slojevi</h3>
+        <p class="tiny muted">Povuci za promjenu redoslijeda. Gornji je ispred.</p>
+        <ul class="layer-list" id="layer-list"></ul>
+      </div>
+    </aside>
+
+    <!-- radni prostor -->
+    <div class="workspace">
+      <div class="ctx-bar" id="ctx-bar"></div>
+      <div class="stage" id="stage">
+        <div class="canvas-holder" id="canvas-holder">
+          <canvas id="c"></canvas>
+        </div>
+      </div>
+      <footer class="ed-bottom">
+        <div class="pages" id="pages"></div>
+        <div class="zoom">
+          <button class="icon-btn sm" id="zoom-out" title="Umanji">−</button>
+          <input type="range" id="zoom-range" min="10" max="300" value="100">
+          <button class="icon-btn sm" id="zoom-in" title="Uvećaj">+</button>
+          <button class="btn btn-ghost btn-sm" id="zoom-fit">Prilagodi</button>
+          <span id="zoom-label">100%</span>
+        </div>
+      </footer>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PREZENTACIJA ============ -->
+<div id="present" class="present hidden">
+  <img id="present-img" alt="">
+  <div class="present-hud">
+    <button id="present-prev">‹</button>
+    <span id="present-count"></span>
+    <button id="present-next">›</button>
+    <button id="present-close">✕</button>
+  </div>
+</div>
+
+<!-- ============ MODAL: promjena veličine ============ -->
+<dialog id="resize-dialog">
+  <form method="dialog" class="dialog-body">
+    <h3>Promijeni veličinu</h3>
+    <div class="size-list" id="resize-list"></div>
+    <div class="custom-size">
+      <input type="number" id="resize-w" min="50" max="8000"> ×
+      <input type="number" id="resize-h" min="50" max="8000"> px
+    </div>
+    <label class="row"><input type="checkbox" id="resize-scale" checked> Prilagodi sadržaj novoj veličini</label>
+    <label class="row"><input type="checkbox" id="resize-copy"> Napravi kopiju umjesto promjene</label>
+    <div class="dialog-actions">
+      <button value="cancel" class="btn btn-ghost">Odustani</button>
+      <button value="ok" class="btn btn-primary" id="resize-ok">Primijeni</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast"></div>
+
+<script src="js/vendor/fabric.min.js"></script>
+<script src="js/vendor/jspdf.umd.min.js"></script>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/brand.js"></script>
+<script src="js/store.js"></script>
+<script src="js/brands.js"></script>
+<script src="js/templates.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
