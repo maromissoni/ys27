@@ -9,7 +9,7 @@
  * NIKAD ovdje ne stavljaj "service_role" ključ.
  */
 window.YS27_CONFIG = {
-  SUPABASE_URL: '',        // npr. 'https://abcdxyz.supabase.co'
-  SUPABASE_ANON_KEY: '',   // npr. 'eyJhbGciOi...'
+  SUPABASE_URL: 'https://vwcfmmcnakdzofveedje.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_Bc0pJuKkgJrtpSS0tk6uRw_uFfiIjlm',   // javni (publishable) ključ
   STORAGE_BUCKET: 'uploads'
 };
