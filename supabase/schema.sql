@@ -50,6 +50,12 @@ drop policy if exists "Vlastiti brendovi" on public.brands;
 create policy "Vlastiti brendovi" on public.brands
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
+-- Novi Supabase projekti ne daju automatski pristup novim tablicama — dodijeli ga prijavljenim korisnicima
+-- (RLS pravila iznad i dalje ograničavaju svakoga na vlastite retke)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on table public.designs to authenticated;
+grant select, insert, update, delete on table public.brands to authenticated;
+
 -- 3) Spremnik za prenesene slike (javno čitanje da se slike mogu prikazati i izvesti,
 --    ali svatko piše samo u svoju mapu: uploads/<user_id>/...)
 insert into storage.buckets (id, name, public)
