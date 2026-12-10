@@ -29,8 +29,10 @@
       </div>
 
       <form id="auth-form" autocomplete="on">
-        <label>E-mail<input type="email" id="auth-email" required autocomplete="email"></label>
+        <label><span id="auth-user-label">Korisničko ime</span><input type="text" id="auth-email" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="npr. ana.horvat"></label>
         <label>Lozinka<input type="password" id="auth-pass" required minlength="6" autocomplete="current-password"></label>
+        <label id="auth-pass2-wrap" class="hidden">Ponovi lozinku<input type="password" id="auth-pass2" minlength="6" autocomplete="new-password"></label>
+        <p class="tiny muted" id="auth-hint">Stariji računi se mogu prijaviti i e-mailom.</p>
         <button type="submit" class="btn btn-primary btn-block" id="auth-submit">Prijavi se</button>
         <p class="auth-msg" id="auth-msg"></p>
       </form>
@@ -50,6 +52,7 @@
       <button class="htab active" data-htab="home">Početna</button>
       <button class="htab" data-htab="projects">Projekti</button>
       <button class="htab" data-htab="brands">Brendovi</button>
+      <button class="htab hidden" data-htab="admin" id="htab-admin">Admin</button>
     </nav>
     <div class="home-search">
       <input type="search" id="home-search" placeholder="Pretraži svoje dizajne…">
@@ -99,6 +102,13 @@
       <div><h1>Brendovi</h1><p class="muted">Palete, fontovi, logotipi i elementi koje koristiš u dizajnima.</p></div>
     </div>
     <div class="brand-grid" id="brand-grid"></div>
+  </main>
+
+  <main class="home-main hidden" data-hpane="admin">
+    <div class="pane-head">
+      <div><h1>Administracija</h1><p class="muted">Korisnici, lozinke, administratori i sve kampanje.</p></div>
+    </div>
+    <div id="admin-pane"></div>
   </main>
 </section>
 
@@ -317,6 +327,7 @@
 <script src="js/templates.js"></script>
 <script src="js/editor.js"></script>
 <script src="js/projects.js"></script>
+<script src="js/admin.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
