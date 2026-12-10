@@ -168,6 +168,7 @@
             <option value="png">PNG</option>
             <option value="jpg">JPG</option>
             <option value="pdf">PDF</option>
+            <option value="print">PDF za tisak (bleed, rezne oznake)</option>
             <option value="svg">SVG</option>
             <option value="json">YS27 datoteka (.json)</option>
           </select>
@@ -186,6 +187,23 @@
           </select>
         </label>
         <label class="row"><input type="checkbox" id="dl-transparent"> Prozirna pozadina (PNG)</label>
+        <div class="print-opts" id="dl-print" hidden>
+          <div class="row2">
+            <label>Širina (mm)<input type="number" id="pr-w" min="10" max="5000" step="0.1"></label>
+            <label>Visina (mm)<input type="number" id="pr-h" min="10" max="5000" step="0.1"></label>
+          </div>
+          <div class="row2">
+            <label>Bleed (napust)
+              <select id="pr-bleed"><option value="0">Bez</option><option value="3" selected>3 mm</option><option value="5">5 mm</option></select>
+            </label>
+            <label>Rezolucija
+              <select id="pr-dpi"><option value="300" selected>300 DPI</option><option value="150">150 DPI</option></select>
+            </label>
+          </div>
+          <label class="row"><input type="checkbox" id="pr-marks" checked> Rezne oznake</label>
+          <label class="row"><input type="checkbox" id="pr-bar" checked> Traka boja (spot/CMYK oznake)</label>
+          <p class="tiny muted" id="pr-note">Elemente koji idu do ruba produži preko ruba stranice — taj dio ulazi u bleed.</p>
+        </div>
         <button class="btn btn-primary btn-block" id="btn-do-download">Preuzmi</button>
       </div>
     </div>
@@ -207,6 +225,7 @@
       <div class="panel-section" data-section="templates">
         <h3>Predlošci</h3>
         <p class="tiny muted">Klik zamjenjuje trenutnu stranicu.</p>
+        <div class="tpl-admin-bar" id="tpl-admin-bar" hidden></div>
         <div class="template-grid small" id="ed-templates"></div>
       </div>
 
@@ -320,12 +339,15 @@
 <script src="js/vendor/jspdf.umd.min.js"></script>
 <script src="js/vendor/supabase.js"></script>
 <script src="js/vendor/jszip.min.js"></script>
+<script src="js/vendor/opentype.min.js"></script>
+<script src="js/vendor/imagetracer.js"></script>
 <script src="js/config.js"></script>
 <script src="js/brand.js"></script>
 <script src="js/store.js"></script>
 <script src="js/brands.js"></script>
 <script src="js/templates.js"></script>
 <script src="js/editor.js"></script>
+<script src="js/vector.js"></script>
 <script src="js/projects.js"></script>
 <script src="js/admin.js"></script>
 <script src="js/app.js"></script>
