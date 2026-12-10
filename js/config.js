@@ -11,5 +11,7 @@
 window.YS27_CONFIG = {
   SUPABASE_URL: 'https://vwcfmmcnakdzofveedje.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_Bc0pJuKkgJrtpSS0tk6uRw_uFfiIjlm',   // javni (publishable) ključ
-  STORAGE_BUCKET: 'uploads'
+  STORAGE_BUCKET: 'uploads',
+  // Korisnička imena: svaki račun dobije skrivenu internu adresu na ovoj domeni (na nju se ne šalju e-mailovi)
+  USERNAME_DOMAIN: 'korisnici.maromissoni.github.io'
 };

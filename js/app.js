@@ -20,6 +20,11 @@
       document.querySelectorAll('[data-auth-tab]').forEach(x => x.classList.toggle('active', x === b));
       $('#auth-submit').textContent = authMode === 'login' ? 'Prijavi se' : 'Stvori račun';
       $('#auth-pass').autocomplete = authMode === 'login' ? 'current-password' : 'new-password';
+      $('#auth-pass2-wrap').classList.toggle('hidden', authMode === 'login');
+      $('#auth-pass2').required = authMode !== 'login';
+      $('#auth-user-label').textContent = authMode === 'login' ? 'Korisničko ime' : 'Odaberi korisničko ime';
+      $('#auth-hint').textContent = authMode === 'login' ? 'Stariji računi se mogu prijaviti i e-mailom.'
+        : '3–30 znakova: mala slova, brojke, točka, crtica ili podvlaka. Bez e-maila — zapamti lozinku (administrator je može resetirati).';
       msg('');
     }));
     if (!Store.cloudConfigured) {
@@ -30,16 +35,21 @@
     $('#auth-form').addEventListener('submit', async e => {
       e.preventDefault();
       if (!Store.cloudConfigured) return msg('Prijava još nije povezana. Upiši Supabase podatke u js/config.js.');
-      const email = $('#auth-email').value.trim(), pass = $('#auth-pass').value;
+      const login = $('#auth-email').value.trim(), pass = $('#auth-pass').value;
+      if (authMode === 'signup') {
+        const u = Store.cleanUsername(login);
+        if (u !== login.toLowerCase() || u.length < 3 || u.length > 30) return msg('Korisničko ime: 3–30 znakova, samo mala slova, brojke, točka, crtica ili podvlaka.');
+        if (pass !== $('#auth-pass2').value) return msg('Lozinke se ne podudaraju.');
+      }
       $('#auth-submit').disabled = true;
       try {
         if (authMode === 'login') {
-          await Store.signIn(email, pass);
+          await Store.signIn(login, pass);
           ls.set(GUEST_KEY, null); enter();
         } else {
-          const r = await Store.signUp(email, pass);
+          const r = await Store.signUp(login, pass);
           if (r.session) { ls.set(GUEST_KEY, null); enter(); }
-          else msg('Račun je stvoren! Provjeri e-mail i potvrdi adresu, zatim se prijavi.', true);
+          else msg('Račun je stvoren, ali čeka potvrdu. Javi administratoru.', true);
         }
       } catch (err) {
         msg(translateErr(err));
@@ -50,9 +60,10 @@
   function msg(t, ok) { const m = $('#auth-msg'); m.textContent = t; m.classList.toggle('ok', !!ok); }
   function translateErr(e) {
     const m = (e && e.message) || String(e);
-    if (/Invalid login/i.test(m)) return 'Pogrešan e-mail ili lozinka.';
-    if (/Email not confirmed/i.test(m)) return 'E-mail još nije potvrđen — provjeri sandučić.';
-    if (/already registered/i.test(m)) return 'Ovaj e-mail već ima račun. Prijavi se.';
+    if (/Invalid login/i.test(m)) return 'Pogrešno korisničko ime ili lozinka.';
+    if (/Email not confirmed/i.test(m)) return 'Račun još nije potvrđen.';
+    if (/already registered/i.test(m)) return 'Korisničko ime je zauzeto.';
+    if (/rate limit/i.test(m)) return 'Previše pokušaja — pričekaj malo pa pokušaj ponovno.';
     if (/Password should be/i.test(m)) return 'Lozinka mora imati barem 6 znakova.';
     return m;
   }
@@ -110,7 +121,8 @@
     await Promise.all(['Unbounded', 'Raleway', 'Lato'].map(f => YS.loadFont(f)));
     await Brands.load();
     setupHome();
-    $('#user-label').textContent = Store.mode === 'cloud' ? Store.user.email : 'Lokalno (bez računa)';
+    $('#user-label').textContent = Store.displayName + (Store.profile && Store.profile.is_admin ? ' · admin' : '');
+    $('#htab-admin').classList.toggle('hidden', !(Store.profile && Store.profile.is_admin));
     $('#btn-logout').textContent = Store.mode === 'cloud' ? 'Odjava' : (Store.cloudConfigured ? 'Prijava' : 'Izlaz');
     const h = location.hash;
     if (h.startsWith('#/d/')) {
@@ -120,7 +132,7 @@
       } catch (e) { /* ok */ }
     }
     if (h.startsWith('#/p/')) return Projects.openProject(h.slice(4));
-    goHome(h === '#/projekti' ? 'projects' : h === '#/brendovi' ? 'brands' : 'home');
+    goHome(h === '#/projekti' ? 'projects' : h === '#/brendovi' ? 'brands' : h === '#/admin' && Store.profile && Store.profile.is_admin ? 'admin' : 'home');
   }
 
   let homeTab = 'home';
@@ -133,10 +145,11 @@
     document.querySelectorAll('.htab').forEach(b => b.classList.toggle('active', b.dataset.htab === tab));
     document.querySelectorAll('[data-hpane]').forEach(p => p.classList.toggle('hidden', p.dataset.hpane !== tab));
     document.querySelector('.home-search').style.visibility = tab === 'home' ? 'visible' : 'hidden';
-    history.replaceState(null, '', location.pathname + location.search + (tab === 'projects' ? '#/projekti' : tab === 'brands' ? '#/brendovi' : ''));
+    history.replaceState(null, '', location.pathname + location.search + (tab === 'projects' ? '#/projekti' : tab === 'brands' ? '#/brendovi' : tab === 'admin' ? '#/admin' : ''));
     if (tab === 'home') loadDesigns();
     if (tab === 'projects') Projects.renderList();
     if (tab === 'brands') Brands.renderHomeCards();
+    if (tab === 'admin') Admin.render();
   }
 
   async function loadDesigns() {

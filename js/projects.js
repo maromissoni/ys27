@@ -45,6 +45,7 @@
   }
   const me = () => (Store.mode === 'cloud' && Store.user ? Store.user.id : 'local');
   const isOwner = p => Store.mode !== 'cloud' || p.owner_id === me();
+  const canManage = p => isOwner(p) || !!(Store.profile && Store.profile.is_admin);
 
   /* ================== popis projekata ================== */
   async function loadList() {
@@ -211,7 +212,7 @@
   function render() {
     const p = P.current; if (!p) return;
     $('#project-name').value = p.name;
-    $('#project-delete').classList.toggle('hidden', !isOwner(p));
+    $('#project-delete').classList.toggle('hidden', !canManage(p));
     document.querySelectorAll('.ptab').forEach(b => b.classList.toggle('active', b.dataset.ptab === P.tab));
     const main = $('#project-main'); main.innerHTML = '';
     ({ designs: renderDesigns, calendar: renderCalendar, brief: renderBrief, assets: renderAssets, team: renderTeam })[P.tab](main);
@@ -430,41 +431,44 @@
   }
 
   /* ---------- Tim ---------- */
-  function renderTeam(main) {
+  async function renderTeam(main) {
     const p = P.current;
     const sec = el('section', { class: 'brand-section' }, el('div', { class: 'brand-section-head' },
-      el('div', {}, el('h2', {}, 'Tim'), el('p', { class: 'muted tiny' }, 'Pozvani članovi vide i uređuju dizajne, brief i resurse ove kampanje. Pozivaš ih po e-mailu s kojim se prijavljuju u YS27.'))));
+      el('div', {}, el('h2', {}, 'Tim'), el('p', { class: 'muted tiny' }, 'Pozvani članovi vide i uređuju dizajne, brief i resurse ove kampanje. Pozivaš ih po korisničkom imenu iz YS27.'))));
+    main.append(sec);
     if (Store.mode !== 'cloud') {
       sec.append(el('p', { class: 'muted' }, 'Za rad u timu prijavi se s računom — u lokalnom načinu projekti postoje samo u ovom pregledniku.'));
-      return main.append(sec);
+      return;
     }
+    const manage = canManage(p);
+    const ownerName = (await Store.usernames([p.owner_id]))[p.owner_id] || 'vlasnik';
     const list = el('div', { class: 'member-list' },
-      el('div', { class: 'member' }, el('span', { class: 'avatar' }, '★'), el('strong', {}, isOwner(p) ? `Ti (${Store.user.email})` : 'Vlasnik projekta'), el('span', { class: 'badge' }, 'Vlasnik')));
+      el('div', { class: 'member' }, el('span', { class: 'avatar' }, '★'),
+        el('strong', {}, '@' + ownerName + (p.owner_id === me() ? ' (ti)' : '')), el('span', { class: 'badge' }, 'Vlasnik')));
     P.members.forEach(m => {
-      const self = Store.user && m.email.toLowerCase() === (Store.user.email || '').toLowerCase();
-      list.append(el('div', { class: 'member' }, el('span', { class: 'avatar' }, m.email[0].toUpperCase()),
-        el('strong', {}, m.email + (self ? ' (ti)' : '')), el('span', { class: 'badge muted-badge' }, 'Urednik'),
-        isOwner(p) || self ? el('button', { class: 'btn btn-ghost btn-sm', onclick: async () => {
-          if (!confirm(self ? 'Napustiti ovaj projekt?' : `Ukloniti ${m.email} iz projekta?`)) return;
-          try { await Store.removeMember(p.id, m.email); if (self) { YSApp.goHome('projects'); return; } refresh(); }
+      const self = m.user_id === me();
+      list.append(el('div', { class: 'member' }, el('span', { class: 'avatar' }, (m.username || '?')[0].toUpperCase()),
+        el('strong', {}, '@' + m.username + (self ? ' (ti)' : '')), el('span', { class: 'badge muted-badge' }, 'Urednik'),
+        manage || self ? el('button', { class: 'btn btn-ghost btn-sm', onclick: async () => {
+          if (!confirm(self ? 'Napustiti ovaj projekt?' : `Ukloniti @${m.username} iz projekta?`)) return;
+          try { await Store.removeMember(p.id, m.user_id); if (self && !manage) { YSApp.goHome('projects'); return; } refresh(); }
           catch (e) { toast('Nije uspjelo: ' + e.message); }
         } }, self ? 'Napusti' : 'Ukloni') : null));
     });
     sec.append(list);
-    if (isOwner(p)) {
-      const email = el('input', { type: 'email', placeholder: 'ime@primjer.com' });
+    if (manage) {
+      const uname = el('input', { type: 'text', placeholder: 'korisničko ime, npr. ana.horvat', autocapitalize: 'none', spellcheck: 'false' });
       const invite = async () => {
-        const v = email.value.trim().toLowerCase();
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return toast('Upiši ispravan e-mail.');
-        if (v === (Store.user.email || '').toLowerCase()) return toast('To si ti. 🙂');
-        try { await Store.addMember(p.id, v); email.value = ''; toast(`${v} dodan u tim.`); refresh(); }
-        catch (e) { toast(/duplicate/i.test(e.message) ? 'Već je u timu.' : 'Poziv nije uspio: ' + e.message); }
+        const v = Store.cleanUsername(uname.value.replace(/^@/, ''));
+        if (v.length < 3) return toast('Upiši korisničko ime.');
+        if (Store.profile && v === Store.profile.username) return toast('To si ti. 🙂');
+        try { await Store.addMember(p.id, v); uname.value = ''; toast(`@${v} dodan u tim.`); refresh(); }
+        catch (e) { toast(/duplicate/i.test(e.message) ? 'Već je u timu.' : e.message); }
       };
-      email.addEventListener('keydown', e => { if (e.key === 'Enter') invite(); });
-      sec.append(el('div', { class: 'hex-row' }, email, el('button', { class: 'btn btn-primary btn-sm', onclick: invite }, 'Pozovi')),
-        el('p', { class: 'tiny muted' }, 'Pošalji im poveznicu na YS27. Kad se registriraju ili prijave s tim e-mailom, kampanja im se pojavi pod Projekti.'));
+      uname.addEventListener('keydown', e => { if (e.key === 'Enter') invite(); });
+      sec.append(el('div', { class: 'hex-row' }, uname, el('button', { class: 'btn btn-primary btn-sm', onclick: invite }, 'Pozovi')),
+        el('p', { class: 'tiny muted' }, 'Osoba se prvo mora registrirati na YS27 (Registracija → korisničko ime i lozinka). Nakon poziva kampanja joj se pojavi pod Projekti.'));
     }
-    main.append(sec);
   }
 
   /* ================== izvoz cijele kampanje ================== */

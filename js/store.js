@@ -7,6 +7,9 @@
     sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
   }
   const BUCKET = cfg.STORAGE_BUCKET || 'uploads';
+  const UDOMAIN = cfg.USERNAME_DOMAIN || 'korisnici.ys27.app';
+  const cleanUsername = u => String(u || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  const usernameEmail = u => `${cleanUsername(u)}@${UDOMAIN}`;
 
   /* ---------- mali IndexedDB omotač ---------- */
   const DB_NAME = 'ys27', DB_VER = 3;
@@ -70,36 +73,61 @@
     cloudConfigured,
     mode: 'local',
     user: null,
+    profile: null,
+    cleanUsername,
+    isInternalEmail: e => String(e || '').endsWith('@' + UDOMAIN),
 
     async init() {
       if (!sb) return null;
       const { data } = await sb.auth.getSession();
-      if (data && data.session) { this.user = data.session.user; this.mode = 'cloud'; }
+      if (data && data.session) { this.user = data.session.user; this.mode = 'cloud'; await this.loadProfile(); }
       return this.user;
     },
 
-    async signIn(email, password) {
+    async loadProfile() {
+      this.profile = null;
+      if (this.mode !== 'cloud' || !this.user) return null;
+      const { data } = await sb.from('profiles').select('*').eq('id', this.user.id).maybeSingle();
+      this.profile = data || { id: this.user.id, username: (this.user.user_metadata || {}).username || (this.user.email || '').split('@')[0], is_admin: false };
+      return this.profile;
+    },
+
+    get displayName() {
+      if (this.mode !== 'cloud' || !this.user) return 'Lokalno (bez računa)';
+      return (this.profile && this.profile.username) || this.user.email;
+    },
+
+    /* Prijava korisničkim imenom (ili e-mailom za starije račune) */
+    async signIn(login, password) {
+      const email = login.includes('@') ? login.trim() : usernameEmail(login);
       const { data, error } = await sb.auth.signInWithPassword({ email, password });
       if (error) throw error;
       this.user = data.user; this.mode = 'cloud';
+      await this.loadProfile();
       return data.user;
     },
 
-    async signUp(email, password) {
-      const { data, error } = await sb.auth.signUp({
-        email, password, options: { emailRedirectTo: location.href.split('#')[0] }
-      });
+    async usernameAvailable(username) {
+      const { data, error } = await sb.rpc('ys_username_available', { name: username });
       if (error) throw error;
-      if (data.session) { this.user = data.user; this.mode = 'cloud'; }
+      return !!data;
+    },
+
+    async signUp(username, password) {
+      const u = cleanUsername(username);
+      if (!(await this.usernameAvailable(u))) { const e = new Error('Korisničko ime je zauzeto.'); e.code = 'taken'; throw e; }
+      const { data, error } = await sb.auth.signUp({ email: usernameEmail(u), password, options: { data: { username: u } } });
+      if (error) throw error;
+      if (data.session) { this.user = data.user; this.mode = 'cloud'; await this.loadProfile(); }
       return data;
     },
 
     async signOut() {
       if (sb && this.mode === 'cloud') await sb.auth.signOut();
-      this.user = null; this.mode = 'local';
+      this.user = null; this.profile = null; this.mode = 'local';
     },
 
-    useLocal() { this.mode = 'local'; this.user = null; },
+    useLocal() { this.mode = 'local'; this.user = null; this.profile = null; },
 
     /* ---------- dizajni ---------- */
     // projectId: undefined = osobni dizajni (bez projekta), string = dizajni tog projekta
@@ -169,9 +197,16 @@
     },
 
     /* ---------- projekti (kampanje) ---------- */
+    /* Moji projekti: vlastiti + oni u koje sam pozvan (admin ostale vidi u Admin panelu) */
     async listProjects() {
       if (this.mode === 'cloud') {
-        const { data, error } = await sb.from('projects').select('*').order('updated_at', { ascending: false });
+        const me = this.user.id;
+        const { data: mem, error: e1 } = await sb.from('project_members').select('project_id').eq('user_id', me);
+        if (e1) throw e1;
+        const ids = (mem || []).map(m => m.project_id);
+        let q = sb.from('projects').select('*').order('updated_at', { ascending: false });
+        q = ids.length ? q.or(`owner_id.eq.${me},id.in.(${ids.join(',')})`) : q.eq('owner_id', me);
+        const { data, error } = await q;
         if (error) throw error;
         return data;
       }
@@ -212,19 +247,35 @@
       }
     },
 
+    async usernames(ids) {
+      if (this.mode !== 'cloud' || !ids.length) return {};
+      const { data } = await sb.from('profiles').select('id,username').in('id', ids);
+      return Object.fromEntries((data || []).map(p => [p.id, p.username]));
+    },
     async listMembers(projectId) {
       if (this.mode !== 'cloud') return [];
-      const { data, error } = await sb.from('project_members').select('*').eq('project_id', projectId).order('created_at');
+      const { data, error } = await sb.from('project_members').select('user_id,role,created_at').eq('project_id', projectId).order('created_at');
+      if (error) throw error;
+      const names = await this.usernames(data.map(m => m.user_id));
+      return data.map(m => ({ ...m, username: names[m.user_id] || '(nepoznat)' }));
+    },
+    async addMember(projectId, username) {
+      const u = cleanUsername(username);
+      const { data: prof } = await sb.from('profiles').select('id').eq('username', u).maybeSingle();
+      if (!prof) throw new Error(`Korisnik "${u}" ne postoji. Neka se prvo registrira u YS27.`);
+      const { error } = await sb.from('project_members').insert({ project_id: projectId, user_id: prof.id, role: 'editor' });
+      if (error) throw error;
+    },
+    async removeMember(projectId, userId) {
+      const { error } = await sb.from('project_members').delete().eq('project_id', projectId).eq('user_id', userId);
+      if (error) throw error;
+    },
+
+    /* ---------- administracija ---------- */
+    async admin(fn, args) {
+      const { data, error } = await sb.rpc(fn, args || {});
       if (error) throw error;
       return data;
-    },
-    async addMember(projectId, email) {
-      const { error } = await sb.from('project_members').insert({ project_id: projectId, email: email.trim().toLowerCase(), role: 'editor' });
-      if (error) throw error;
-    },
-    async removeMember(projectId, email) {
-      const { error } = await sb.from('project_members').delete().eq('project_id', projectId).eq('email', email);
-      if (error) throw error;
     },
 
     newId: uid,
