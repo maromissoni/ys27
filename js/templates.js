@@ -190,4 +190,41 @@
   ];
 
   window.YS_TEMPLATES = { TEMPLATES, TEXT_COMBOS, CAMPAIGNS, H, S, B };
+
+  /* ---------- predlošci iz baze (admin ih dodaje, mijenja i skriva; vide ih svi) ---------- */
+  const BUILTIN = TEMPLATES.slice();
+  const fromRow = r => ({ id: r.builtin_id || r.id, dbId: r.id, builtinId: r.builtin_id || null, name: r.name, size: r.size || `${r.width} × ${r.height}`,
+    w: r.width, h: r.height, pages: r.pages, json: true, thumb: r.thumbnail || null, rev: r.updated_at });
+  let ROWS = [];
+  async function load() {
+    ROWS = await Store.listTemplates();
+    TEMPLATES.length = 0;
+    BUILTIN.forEach(b => {
+      const r = ROWS.find(x => x.builtin_id === b.id);
+      if (r && r.hidden) return;
+      if (r && r.pages && r.pages.length) TEMPLATES.push(fromRow(r));
+      else TEMPLATES.push(Object.assign(b, { builtinId: b.id, dbId: r ? r.id : null }));
+    });
+    ROWS.filter(r => !r.builtin_id && !r.hidden).forEach(r => TEMPLATES.push(fromRow(r)));
+    window.dispatchEvent(new Event('ys-templates'));
+    return TEMPLATES;
+  }
+  const hiddenBuiltins = () => BUILTIN.filter(b => ROWS.some(r => r.builtin_id === b.id && r.hidden));
+  const changedBuiltins = () => BUILTIN.filter(b => ROWS.some(r => r.builtin_id === b.id && !r.hidden && r.pages && r.pages.length));
+  const rowFor = builtinId => ROWS.find(r => r.builtin_id === builtinId);
+  async function hide(t) {
+    if (t.builtinId) await Store.saveTemplate({ ...(rowFor(t.builtinId) ? { id: rowFor(t.builtinId).id } : {}), builtin_id: t.builtinId, name: t.name, size: t.size, width: t.w, height: t.h, hidden: true });
+    else await Store.deleteTemplate(t.dbId);
+    await load();
+  }
+  async function restore(builtinId) { const r = rowFor(builtinId); if (r) await Store.deleteTemplate(r.id); await load(); }
+  async function save({ dbId, builtinId, name, size, w, h, pages, thumbnail }) {
+    let id = dbId || null;
+    if (!id && builtinId && rowFor(builtinId)) id = rowFor(builtinId).id;
+    const row = await Store.saveTemplate({ ...(id ? { id } : {}), builtin_id: builtinId || null, name, size, width: w, height: h, pages, thumbnail, hidden: false });
+    await load();
+    return row;
+  }
+
+  Object.assign(window.YS_TEMPLATES, { BUILTIN, load, hide, restore, save, hiddenBuiltins, changedBuiltins });
 })();

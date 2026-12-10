@@ -200,6 +200,27 @@
       return this.saveDesign({ ...d, id: uid(), title: d.title + ' (kopija)' });
     },
 
+    /* ---------- predlošci (vide svi, mijenjaju administratori) ---------- */
+    async listTemplates() {
+      if (!sb) return [];
+      const { data, error } = await sb.from('templates').select('*').order('sort').order('created_at');
+      if (error) { console.warn('Predlošci iz baze nisu učitani:', error.message); return []; }
+      return data || [];
+    },
+    async saveTemplate(t) {
+      if (!sb || this.mode !== 'cloud') throw new Error('Prijavi se kao administrator');
+      const row = { ...t, updated_at: new Date().toISOString() };
+      const { id, ...fields } = row;
+      const q = id ? sb.from('templates').update(fields).eq('id', id) : sb.from('templates').insert(fields);
+      const { data, error } = await q.select().single();
+      if (error) throw error;
+      return data;
+    },
+    async deleteTemplate(id) {
+      const { error } = await sb.from('templates').delete().eq('id', id);
+      if (error) throw error;
+    },
+
     /* ---------- projekti (kampanje) ---------- */
     /* Moji projekti: vlastiti + oni u koje sam pozvan (admin ostale vidi u Admin panelu) */
     async listProjects() {

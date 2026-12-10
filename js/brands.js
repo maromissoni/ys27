@@ -62,6 +62,7 @@
     d.fonts = d.fonts || {};
     ROLES.forEach(r => { d.fonts[r.key] = d.fonts[r.key] || { family: 'Lato', weight: 400 }; });
     d.customFonts = d.customFonts || [];
+    d.spots = d.spots && typeof d.spots === 'object' ? d.spots : {};
     d.logos = d.logos || [];
     d.elements = d.elements || [];
     return b;
@@ -258,6 +259,29 @@
       el('button', { class: 'btn btn-primary btn-sm', onclick: () => { d.palettes.push({ id: rid(), name: 'Paleta ' + (d.palettes.length + 1), colors: [] }); dirty(); renderBrandView(); } }, '+ Nova paleta'),
       palWrap.children.length ? palWrap : el('p', { class: 'muted' }, 'Još nema paleta.')));
 
+    /* --- Spot boje za tisak --- */
+    const uniq = [...new Set(d.palettes.flatMap(p => p.colors.map(c => c.toUpperCase())))];
+    const spotRows = uniq.map(hex => {
+      const sp = d.spots[hex] || {}, auto = rgbToCmyk(hex);
+      const name = el('input', { type: 'text', placeholder: 'npr. PANTONE 2665 C', value: sp.name || '' });
+      const nums = ['c', 'm', 'y', 'k'].map((k, i) => {
+        const n = el('input', { type: 'number', min: 0, max: 100, step: 1, placeholder: String(auto[i]), value: sp[k] != null ? sp[k] : '', title: k.toUpperCase() + ' %' });
+        n.addEventListener('input', () => upd());
+        return n;
+      });
+      function upd() {
+        const v = { name: name.value.trim() };
+        ['c', 'm', 'y', 'k'].forEach((k, i) => { if (nums[i].value !== '') v[k] = Math.max(0, Math.min(100, +nums[i].value)); });
+        if (!v.name && Object.keys(v).length === 1) delete d.spots[hex]; else d.spots[hex] = v;
+        dirty();
+      }
+      name.addEventListener('input', upd);
+      return el('div', { class: 'spot-row' }, el('span', { class: 'spot-chip', style: `background:${hex}` }), el('code', {}, hex), name,
+        ...nums.map((n, i) => el('label', { class: 'spot-num' }, 'CMYK'[i], n)));
+    });
+    main.append(section('Spot boje za tisak', 'Upiši Pantone/spot naziv i CMYK vrijednosti od tiskare. Prikazuju se na traci boja u "PDF za tisak". Prazna polja = automatska procjena (sivi broj).',
+      null, spotRows.length ? el('div', { class: 'spot-list' }, ...spotRows) : el('p', { class: 'muted' }, 'Najprije dodaj boje u palete.')));
+
     /* --- Fontovi --- */
     const roles = el('div', { class: 'font-roles' });
     ROLES.forEach(r => {
@@ -419,6 +443,18 @@
     $('#brand-activate').addEventListener('click', () => { if (!B.editing) return; setActive(B.editing.id); renderBrandView(); toast('"' + B.editing.name + '" je sada aktivni brend.'); });
   }
 
-  window.Brands = { load, active, colors, font, customFontFamilies, setActive, renderHomeCards, renderEditorPanel, renderBgSwatches,
+  function rgbToCmyk(hex) {
+    const c = new fabric.Color(hex).getSource(), r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, k = 1 - Math.max(r, g, b);
+    if (k >= 1) return [0, 0, 0, 100];
+    return [(1 - r - k) / (1 - k), (1 - g - k) / (1 - k), (1 - b - k) / (1 - k), k].map(v => Math.round(v * 100));
+  }
+  /* spot podaci za boju: aktivni brend prvo, pa ostali */
+  function spotFor(hex) {
+    hex = (hex || '').toUpperCase();
+    const list = [active(), ...B.list, ...(B.shared || [])].filter(Boolean);
+    for (const b of list) { const sp = b.data && b.data.spots && b.data.spots[hex]; if (sp) return sp; }
+    return null;
+  }
+  window.Brands = { rgbToCmyk, spotFor, load, active, colors, font, customFontFamilies, setActive, renderHomeCards, renderEditorPanel, renderBgSwatches,
     openBrand, bind, flushAll, byId, get list() { return B.list; }, get shared() { return B.shared; } };
 })();

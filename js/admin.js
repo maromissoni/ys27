@@ -57,6 +57,9 @@
         el('thead', {}, el('tr', {}, ...['Korisnik', 'Registriran', 'Zadnja prijava', 'Dizajni', 'Kampanje', ''].map(h => el('th', {}, h)))), tbody))));
     drawUsers(tbody);
 
+    // predlošci
+    box.append(templatesSection());
+
     // kampanje
     const pt = el('tbody');
     A.projects.forEach(p => {
@@ -72,6 +75,32 @@
       A.projects.length ? el('div', { class: 'table-wrap' }, el('table', { class: 'admin-table' },
         el('thead', {}, el('tr', {}, ...['Kampanja', 'Vlasnik', 'Dizajni', 'Članovi', 'Zadnja izmjena'].map(h => el('th', {}, h)))), pt))
         : el('p', { class: 'muted' }, 'Još nema kampanja.')));
+  }
+
+  function templatesSection() {
+    const T = YS_TEMPLATES, sec = el('section', { class: 'brand-section' });
+    const rows = [];
+    T.TEMPLATES.forEach(t => rows.push(el('tr', {},
+      el('td', {}, el('strong', {}, t.name)), el('td', {}, t.size || ''),
+      el('td', {}, t.builtinId ? (T.changedBuiltins().some(b => b.id === t.builtinId) ? 'ugrađeni · izmijenjen' : 'ugrađeni') : 'vlastiti'),
+      el('td', { class: 'actions' },
+        t.builtinId && T.changedBuiltins().some(b => b.id === t.builtinId)
+          ? el('button', { class: 'btn btn-ghost btn-sm', onclick: () => act(() => T.restore(t.builtinId), 'Vraćen izvorni predložak.') }, 'Vrati izvornik') : null,
+        el('button', { class: 'btn btn-ghost btn-sm danger', onclick: () => {
+          if (!confirm(`Ukloniti predložak "${t.name}" za sve korisnike?`)) return;
+          act(() => T.hide(t), 'Predložak uklonjen.');
+        } }, t.builtinId ? 'Sakrij' : 'Obriši')))));
+    T.hiddenBuiltins().forEach(b => rows.push(el('tr', { class: 'muted' },
+      el('td', {}, el('strong', {}, b.name)), el('td', {}, b.size), el('td', {}, 'ugrađeni · skriven'),
+      el('td', { class: 'actions' }, el('button', { class: 'btn btn-ghost btn-sm', onclick: () => act(() => T.restore(b.id), 'Predložak ponovno vidljiv.') }, 'Vrati')))));
+    sec.append(el('div', { class: 'brand-section-head' }, el('div', {}, el('h2', {}, 'Predlošci'),
+      el('p', { class: 'muted tiny' }, 'Predloške vide svi korisnici. Nove dodaješ u uređivaču: panel Predlošci → "Spremi ovaj dizajn kao predložak". Postojeće uređuješ ikonom ✎ na predlošku.'))),
+      el('div', { class: 'table-wrap' }, el('table', { class: 'admin-table' },
+        el('thead', {}, el('tr', {}, ...['Predložak', 'Format', 'Vrsta', ''].map(h => el('th', {}, h)))), el('tbody', {}, ...rows))));
+    async function act(fn, msg) {
+      try { await fn(); toast(msg); draw(); } catch (e) { toast('Nije uspjelo: ' + (e.message || e)); }
+    }
+    return sec;
   }
 
   function stat(label, n) { return el('div', { class: 'stat' }, el('strong', {}, String(n)), el('span', {}, label)); }

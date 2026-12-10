@@ -147,5 +147,5 @@
   }
 
   window.YS = { COLORS, EXTRA_COLORS, BRAND_FONTS, FONTS, SIZES, SHAPES, MOSAIC_COLORS,
-    loadFont, registerFont, isCustomFont, customFonts, shapeById, shapeSVG, mosaicCells, fillMosaicEl, rng };
+    loadFont, registerFont, isCustomFont, customFonts, customFontUrl: f => custom.has(f) ? custom.get(f).url : null, shapeById, shapeSVG, mosaicCells, fillMosaicEl, rng };
 })();

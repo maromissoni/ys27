@@ -98,6 +98,8 @@
 
   /* Pretvori stranicu predloška u Fabric JSON zadane veličine */
   async function templatePageToJSON(page, tw, th, W, H) {
+    // predložak spremljen iz uređivača (već je Fabric JSON)
+    if (page && page.version && Array.isArray(page.objects)) return scaleJSON(page, tw, th, W, H, true);
     const sc = new fabric.StaticCanvas(null, { width: W, height: H, enableRetinaScaling: false });
     sc.backgroundColor = page.bg || '#ffffff';
     const objs = await buildSpecs(page.objects);
@@ -187,6 +189,7 @@
 
     bindUI();
     buildPanels();
+    if (window.Vector) Vector.bind();
   }
 
   /* ---------- otvaranje dizajna ---------- */
@@ -244,6 +247,7 @@
 
   /* ---------- spremanje ---------- */
   function markDirty() {
+    if (E.design && E.design.isTemplate) { clearTimeout(E.saveTimer); E.design.tplDirty = true; $('#save-status').textContent = 'Predložak: nespremljene promjene — Ctrl/⌘+S ili Spremi'; return; }
     $('#save-status').textContent = 'Nespremljene promjene';
     clearTimeout(E.saveTimer);
     E.saveTimer = setTimeout(save, 1200);
@@ -260,6 +264,16 @@
       E.thumbs[E.pageIndex] = cur;
       E.design.thumbnail = E.pageIndex === 0 ? cur : (E.thumbs[0] || E.design.thumbnail);
       renderPagesStrip();
+      if (E.design.isTemplate) {
+        const t = E.design.isTemplate;
+        if (!E.design.tplDirty) { $('#save-status').textContent = 'Predložak bez promjena'; return; }
+        const row = await YS_TEMPLATES.save({ dbId: t.dbId, builtinId: t.builtinId, name: E.design.title, size: t.size,
+          w: E.design.width, h: E.design.height, pages: JSON.parse(JSON.stringify(E.design.pages)),
+          thumbnail: await renderPage(E.design.pages[0], E.design.width, E.design.height, { scale: 320 / Math.max(E.design.width, E.design.height), format: 'jpeg', quality: 0.8 }) });
+        t.dbId = row.id; E.design.tplDirty = false;
+        $('#save-status').textContent = 'Predložak spremljen za sve ✓';
+        return;
+      }
       const rec = await Store.saveDesign(E.design);
       E.design.id = rec.id;
       $('#save-status').textContent = 'Spremljeno ✓';
@@ -638,6 +652,7 @@
     const objs = actives(); if (!objs.length) return;
     const a = active();
     objs.forEach(o => {
+      if (prop === 'fill' && o.ffPoints) o.ffPoints = null;
       if (o.isEditing && o.getSelectionStyles && o.selectionStart !== o.selectionEnd &&
           ['fill', 'fontWeight', 'fontStyle', 'underline', 'fontFamily', 'fontSize'].includes(prop)) {
         o.setSelectionStyles({ [prop]: value });
@@ -1002,12 +1017,15 @@
   function buildCtx() {
     const bar = $('#ctx-bar');
     bar.innerHTML = '';
+    const mt = window.Vector && Vector.modeTools();
+    if (mt) { bar.append(...mt.filter(Boolean)); return; }
     const a = E.canvas && active();
     if (!a) {
       bar.append(el('span', { class: 'ctx-hint' }, 'Pozadina stranice'),
         colorChip(typeof E.canvas?.backgroundColor === 'string' ? E.canvas.backgroundColor : '#ffffff',
           (v, fin) => { if (fin === false) { E.canvas.backgroundColor = v; E.canvas.requestRenderAll(); } else setBgColor(v || '#ffffff'); }),
-        sep(), el('span', { class: 'ctx-hint' }, 'Savjet: dvoklik na tekst za uređivanje · Shift za ravne kutove · Ctrl+kotačić za zoom'));
+        sep(), ...(window.Vector ? Vector.drawTools() : []),
+        sep(), el('span', { class: 'ctx-hint' }, 'Desni klik = brze radnje · P = olovka · dvoklik na oblik = uredi točke'));
       return;
     }
     let tools = [];
@@ -1020,7 +1038,8 @@
     else if (a.type === 'image') tools = imageTools(a);
     else tools = shapeTools(a);
     const size = a.type === 'textbox' ? null : sizeTools(a);
-    bar.append(...tools, ...(size ? [sep(), size] : []), ...commonTools(a));
+    const vt = window.Vector ? Vector.ctxTools(a) : [];
+    bar.append(...tools, ...(vt.length ? [sep(), ...vt] : []), ...(size ? [sep(), size] : []), ...commonTools(a));
   }
 
   /* ============================================================
@@ -1229,6 +1248,7 @@
         const blob = new Blob([JSON.stringify({ ys27: 1, ...E.design, thumbnail: undefined })], { type: 'application/json' });
         return download(URL.createObjectURL(blob), slug() + '.ys27.json');
       }
+      if (fmt === 'print') return await printPDF(idx);
       if (fmt === 'pdf') {
         const { jsPDF } = window.jspdf;
         const pdf = new jsPDF({ orientation: Wd > Hd ? 'landscape' : 'portrait', unit: 'px', format: [Wd, Hd], hotfixes: ['px_scaling'], compress: true });
@@ -1254,6 +1274,96 @@
       console.error(e);
       toast('Preuzimanje nije uspjelo. Slike s drugih stranica možda blokiraju izvoz.');
     }
+  }
+
+  /* ============================================================
+   * PDF za tisak: mm, bleed, rezne oznake, 300 DPI, traka spot boja
+   * ============================================================ */
+  const MM = 25.4;
+  function printDefaults() {
+    const wmm = +(W() / 300 * MM).toFixed(1);
+    $('#pr-w').value = wmm; $('#pr-h').value = +(H() / W() * wmm).toFixed(1);
+  }
+  function colorsUsed(json, set = new Set()) {
+    const add = v => { if (typeof v === 'string' && v && v !== 'transparent' && !/^url/.test(v)) { try { set.add('#' + new fabric.Color(v).toHex()); } catch (e) { /* */ } } };
+    if (json.background) add(json.background);
+    (json.objects || []).forEach(o => {
+      add(o.fill); add(o.stroke);
+      if (o.styles) Object.values(o.styles).forEach(l => Object.values(l).forEach(st => { add(st.fill); add(st.stroke); }));
+      if (o.objects) colorsUsed(o, set);
+    });
+    return set;
+  }
+  async function renderWithBleed(json, Wd, Hd, b, mult) {
+    const j = JSON.parse(JSON.stringify(json));
+    (j.objects || []).forEach(o => {
+      if (o.name === BG_NAME) { o.left = 0; o.top = 0; o.width = Wd + 2 * b; o.height = Hd + 2 * b; o.scaleX = 1; o.scaleY = 1; o.angle = 0; return; }
+      o.left += b; o.top += b;
+    });
+    if (j.backgroundImage) {
+      const bi = j.backgroundImage, k = Math.max((Wd + 2 * b) / bi.width, (Hd + 2 * b) / bi.height);
+      Object.assign(bi, { scaleX: k, scaleY: k, originX: 'center', originY: 'center', left: Wd / 2 + b, top: Hd / 2 + b });
+    }
+    return renderPage(j, Wd + 2 * b, Hd + 2 * b, { scale: mult, format: 'jpeg', quality: 0.95 });
+  }
+  async function printPDF(idx) {
+    const { jsPDF } = window.jspdf;
+    const Wd = W(), Hd = H();
+    const wmm = Math.max(10, +$('#pr-w').value || Wd / 300 * MM), hmm = Math.max(10, +$('#pr-h').value || Hd / Wd * wmm);
+    const bleed = +$('#pr-bleed').value, dpi = +$('#pr-dpi').value, marks = $('#pr-marks').checked, bar = $('#pr-bar').checked;
+    const sl = marks || bar ? 12 : 0;                         // prostor za oznake izvan bleeda
+    const pw = wmm + 2 * bleed + 2 * sl, ph = hmm + 2 * bleed + 2 * sl;
+    const pxPerMm = Wd / wmm, bpx = bleed * pxPerMm;              // bleed u pikselima dizajna
+    // ciljna rezolucija (ograničeno zbog memorije preglednika)
+    const outW = (wmm + 2 * bleed) / MM * dpi, outH = (hmm + 2 * bleed) / MM * dpi;
+    let mult = outW / (Wd + 2 * bpx);
+    const cap = Math.min(1, 14000 / Math.max(outW, outH), Math.sqrt(140e6 / (outW * outH)));
+    mult *= cap;
+    const realDpi = Math.round(dpi * cap);
+    const pdf = new jsPDF({ orientation: pw > ph ? 'landscape' : 'portrait', unit: 'mm', format: [pw, ph], compress: true });
+    const k = 72 / MM, box = (x, y, w, h) => ({ bottomLeftX: x * k, bottomLeftY: (ph - y - h) * k, topRightX: (x + w) * k, topRightY: (ph - y) * k });
+    const used = new Set();
+    for (let n = 0; n < idx.length; n++) {
+      const json = E.design.pages[idx[n]];
+      colorsUsed(json, used);
+      const url = await renderWithBleed(json, Wd, Hd, bpx, mult);
+      if (n > 0) pdf.addPage([pw, ph], pw > ph ? 'landscape' : 'portrait');
+      pdf.addImage(url, 'JPEG', sl, sl, wmm + 2 * bleed, hmm + 2 * bleed, undefined, 'FAST');
+      const ctx = pdf.internal.getPageInfo(n + 1).pageContext;
+      ctx.trimBox = box(sl + bleed, sl + bleed, wmm, hmm);
+      ctx.bleedBox = box(sl, sl, wmm + 2 * bleed, hmm + 2 * bleed);
+      if (marks) {
+        pdf.setDrawColor(0); pdf.setLineWidth(0.25);
+        const x0 = sl + bleed, y0 = sl + bleed, x1 = x0 + wmm, y1 = y0 + hmm, off = bleed + 2, len = 6;
+        [[x0, y0, -1, -1], [x1, y0, 1, -1], [x0, y1, -1, 1], [x1, y1, 1, 1]].forEach(([x, y, sx, sy]) => {
+          pdf.line(x + sx * off, y, x + sx * (off + len), y);
+          pdf.line(x, y + sy * off, x, y + sy * (off + len));
+        });
+        pdf.setFontSize(6); pdf.setTextColor(60);
+        pdf.text(`${$('#design-title').value || 'YS27'} · str. ${idx[n] + 1} · ${wmm} × ${hmm} mm · bleed ${bleed} mm · ${realDpi} DPI`, sl + bleed, ph - 3);
+      }
+      if (bar) drawColorBar(pdf, [...used], pw, sl);
+    }
+    const spots = [...used].map(h => ({ hex: h.toUpperCase(), sp: Brands.spotFor(h) })).filter(x => x.sp && x.sp.name);
+    pdf.setProperties({ title: $('#design-title').value || 'YS27', creator: 'YS27', subject: `Za tisak: ${wmm}×${hmm} mm, bleed ${bleed} mm, ${realDpi} DPI`,
+      keywords: spots.map(x => `${x.sp.name} = ${x.hex}`).join('; ') });
+    pdf.save(slug() + '-tisak.pdf');
+    toast(realDpi < dpi ? `PDF spreman (${realDpi} DPI — dizajn je prevelik za ${dpi} DPI u pregledniku).` : 'PDF za tisak spreman ✓');
+  }
+  function drawColorBar(pdf, hexes, pw, sl) {
+    const list = hexes.slice(0, 10), size = 5;
+    let x = sl + 2;
+    pdf.setFontSize(4.5);
+    list.forEach(h => {
+      const c = new fabric.Color(h).getSource(), sp = Brands.spotFor(h), cm = Brands.rgbToCmyk(h);
+      const v = sp ? ['c', 'm', 'y', 'k'].map((kk, i) => sp[kk] != null ? sp[kk] : cm[i]) : cm;
+      pdf.setFillColor(c[0], c[1], c[2]); pdf.setDrawColor(150); pdf.setLineWidth(0.1);
+      pdf.rect(x, 2, size, size, 'FD');
+      pdf.setTextColor(40);
+      pdf.text((sp && sp.name) ? sp.name : h.toUpperCase(), x + size + 1, 4);
+      pdf.text(`C${v[0]} M${v[1]} Y${v[2]} K${v[3]}`, x + size + 1, 6.4);
+      x += size + 24;
+    });
   }
 
   const P = { slides: [], i: 0 };
@@ -1283,24 +1393,76 @@
    * ============================================================ */
   let tplThumbCache = {};
   async function templateThumb(tpl) {
+    if (tpl.thumb) return tpl.thumb;
     if (tplThumbCache[tpl.id]) return tplThumbCache[tpl.id];
     const json = await templatePageToJSON(tpl.pages[0], tpl.w, tpl.h, tpl.w, tpl.h);
     const url = await renderPage(json, tpl.w, tpl.h, { scale: 320 / Math.max(tpl.w, tpl.h), format: 'jpeg', quality: 0.8 });
     tplThumbCache[tpl.id] = url;
     return url;
   }
+  const isAdmin = () => !!(Store.mode === 'cloud' && Store.profile && Store.profile.is_admin);
   function templateCard(tpl, onClick) {
     const img = el('img', { alt: tpl.name });
     templateThumb(tpl).then(u => { img.src = u; }).catch(() => {});
-    return el('button', { class: 'tpl-card', onclick: onClick },
+    const card = el('button', { class: 'tpl-card', onclick: onClick },
       el('div', { class: 'thumb' }, img),
       el('div', { class: 'meta' }, el('strong', {}, tpl.name), el('span', {}, tpl.size)));
+    if (!isAdmin()) return card;
+    return el('div', { class: 'tpl-wrap' }, card, el('div', { class: 'tpl-admin' },
+      el('button', { type: 'button', title: 'Uredi predložak (admin)', onclick: e => { e.stopPropagation(); editTemplate(tpl); } }, '✎'),
+      el('button', { type: 'button', title: tpl.builtinId ? 'Sakrij predložak (admin)' : 'Obriši predložak (admin)', onclick: async e => {
+        e.stopPropagation();
+        if (!confirm(tpl.builtinId ? `Sakriti predložak "${tpl.name}" za sve korisnike? (Vraćaš ga u Admin → Predlošci.)` : `Obrisati predložak "${tpl.name}" za sve korisnike?`)) return;
+        try { await YS_TEMPLATES.hide(tpl); toast('Predložak uklonjen.'); } catch (err) { toast('Nije uspjelo: ' + (err.message || err)); }
+      } }, '🗑')));
   }
+
+  /* Admin: uredi predložak kao dizajn; "Spremi" sprema predložak za sve */
+  async function editTemplate(tpl) {
+    if (E.design && !E.design.isTemplate) await save();
+    toast('Otvaram predložak…');
+    const pages = [];
+    for (const p of tpl.pages) pages.push(await templatePageToJSON(p, tpl.w, tpl.h, tpl.w, tpl.h));
+    if (window.Projects) await Projects.setContext(null);
+    if (location.hash.startsWith('#/d/')) history.replaceState(null, '', '#');
+    window.YSApp.show('editor');
+    await open({ id: 'tpl-' + tpl.id, title: tpl.name, width: tpl.w, height: tpl.h, pages,
+      isTemplate: { dbId: tpl.dbId || null, builtinId: tpl.builtinId || null, size: tpl.size } });
+    $('#save-status').textContent = 'Uređuješ predložak — spremanje vrijedi za sve korisnike';
+  }
+  function saveAsTemplate() {
+    commitPage();
+    const sz = YS.SIZES.find(s => s.w === E.design.width && s.h === E.design.height);
+    const name = el('input', { type: 'text', value: $('#design-title').value.trim() || 'Novi predložak' });
+    const size = el('input', { type: 'text', value: sz ? sz.name : `${E.design.width} × ${E.design.height}` });
+    const go = el('button', { class: 'btn btn-primary', type: 'button' }, 'Spremi predložak');
+    const d = el('dialog', {}, el('div', { class: 'dialog-body' }, el('h3', {}, 'Spremi kao predložak'),
+      el('p', { class: 'tiny muted' }, `Svi korisnici će ga vidjeti u Predlošcima. Spremaju se sve stranice (${E.design.pages.length}).`),
+      el('label', {}, 'Naziv', name), el('label', {}, 'Oznaka formata', size),
+      el('div', { class: 'dialog-actions' }, el('button', { class: 'btn btn-ghost', type: 'button', onclick: () => d.close() }, 'Odustani'), go)));
+    document.body.append(d); d.addEventListener('close', () => setTimeout(() => d.remove(), 50)); d.showModal();
+    go.addEventListener('click', async () => {
+      go.disabled = true;
+      try {
+        const thumb = await renderPage(E.design.pages[0], E.design.width, E.design.height, { scale: 320 / Math.max(E.design.width, E.design.height), format: 'jpeg', quality: 0.8 });
+        await YS_TEMPLATES.save({ name: name.value.trim() || 'Predložak', size: size.value.trim(), w: E.design.width, h: E.design.height,
+          pages: JSON.parse(JSON.stringify(E.design.pages)), thumbnail: thumb });
+        d.close(); toast('Predložak spremljen — vide ga svi korisnici.');
+      } catch (err) { go.disabled = false; toast('Predložak nije spremljen: ' + (err.message || err)); }
+    });
+  }
+  function renderTemplatePanel() {
+    const tg = $('#ed-templates'); if (!tg) return;
+    tg.innerHTML = '';
+    const bar = $('#tpl-admin-bar');
+    if (bar) { bar.innerHTML = ''; bar.hidden = !isAdmin(); if (isAdmin()) bar.append(el('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: saveAsTemplate }, '＋ Spremi ovaj dizajn kao predložak')); }
+    YS_TEMPLATES.TEMPLATES.forEach(t => tg.append(templateCard(t, () => applyTemplate(t))));
+  }
+  window.addEventListener('ys-templates', () => { if (E.canvas) renderTemplatePanel(); });
 
   function buildPanels() {
     // predlošci
-    const tg = $('#ed-templates');
-    YS_TEMPLATES.TEMPLATES.forEach(t => tg.append(templateCard(t, () => applyTemplate(t))));
+    renderTemplatePanel();
 
     // oblici
     const sg = $('#shape-grid');
@@ -1402,7 +1564,11 @@
     $('#zoom-range').addEventListener('input', e => setZoom(e.target.value / 100));
     $('#design-title').addEventListener('change', markDirty);
     $('#btn-home').addEventListener('click', async () => { await save(); E.design = null; E.onExit && E.onExit(); });
-    $('#btn-download').addEventListener('click', e => { e.stopPropagation(); $('#download-menu').classList.toggle('open'); });
+    $('#btn-download').addEventListener('click', e => { e.stopPropagation(); printDefaults(); $('#download-menu').classList.toggle('open'); });
+    const syncPrint = () => { const pr = $('#dl-format').value === 'print'; $('#dl-print').hidden = !pr; $('#dl-scale').closest('label').hidden = pr; };
+    $('#dl-format').addEventListener('change', syncPrint);
+    $('#pr-w').addEventListener('input', () => { $('#pr-h').value = +((+$('#pr-w').value) * H() / W()).toFixed(1); });
+    $('#pr-h').addEventListener('input', () => { $('#pr-w').value = +((+$('#pr-h').value) * W() / H()).toFixed(1); });
     $('#download-menu').addEventListener('click', e => e.stopPropagation());
     $('#btn-do-download').addEventListener('click', doDownload);
     $('#btn-present').addEventListener('click', present);
@@ -1468,11 +1634,7 @@
       else if (mod && k === 'x') { copy(); del(); }
       else if (mod && k === 'd') { e.preventDefault(); duplicate(); }
       else if (mod && k === 'g') { e.preventDefault(); e.shiftKey ? ungroup() : group(); }
-      else if (mod && k === 'a') {
-        e.preventDefault();
-        const objs = E.canvas.getObjects().filter(o => o.name !== BG_NAME && o.visible !== false && !o.locked);
-        if (objs.length) { E.canvas.discardActiveObject(); E.canvas.setActiveObject(new fabric.ActiveSelection(objs, { canvas: E.canvas })); E.canvas.requestRenderAll(); }
-      }
+      else if (mod && k === 'a') { e.preventDefault(); selectAll(); }
       else if (mod && a && ['b', 'i', 'u'].includes(k) && a.type === 'textbox') {
         e.preventDefault();
         if (k === 'b') setProp('fontWeight', (parseInt(a.fontWeight, 10) || 400) >= 700 ? 400 : 800);
@@ -1491,6 +1653,11 @@
       }
       else if (k === 't' && !mod) addText('body');
     });
+  }
+
+  function selectAll() {
+    const objs = E.canvas.getObjects().filter(o => o.name !== BG_NAME && o.visible !== false && !o.locked);
+    if (objs.length) { E.canvas.discardActiveObject(); E.canvas.setActiveObject(new fabric.ActiveSelection(objs, { canvas: E.canvas })); E.canvas.requestRenderAll(); }
   }
 
   /* Umetni spremljene (serijalizirane) objekte, npr. element brenda */
@@ -1531,5 +1698,7 @@
 
   window.Editor = Object.assign(E, { open, save, templatePageToJSON, renderPage, templateCard, PROPS,
     addImage, addText, setProp, setBgColor, insertSerialized, captureSelection, scaleJSON,
-    active: () => E.canvas && E.canvas.getActiveObject(), refreshCtx: () => buildCtx() });
+    active: () => E.canvas && E.canvas.getActiveObject(), refreshCtx: () => buildCtx(),
+    api: { W, H, buildCtx, record, markDirty, refreshLayers, colorChip, slider, pop, copy, paste, duplicate, group, ungroup, order,
+      alignToPage, flip, toggleLock, del, setBgImage, captureSelection, selectAll, addText } });
 })();

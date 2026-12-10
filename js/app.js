@@ -105,8 +105,12 @@
     });
     $('.custom-size').append(imp);
 
-    const tg = $('#home-templates');
-    YS_TEMPLATES.TEMPLATES.forEach(t => tg.append(Editor.templateCard(t, () => createFromTemplate(t))));
+    const renderHomeTemplates = () => {
+      const tg = $('#home-templates'); tg.innerHTML = '';
+      YS_TEMPLATES.TEMPLATES.forEach(t => tg.append(Editor.templateCard(t, () => createFromTemplate(t))));
+    };
+    renderHomeTemplates();
+    window.addEventListener('ys-templates', renderHomeTemplates);
 
     $('#home-search').addEventListener('input', renderDesigns);
     document.querySelectorAll('.htab').forEach(b => b.addEventListener('click', () => setHomeTab(b.dataset.htab)));
@@ -120,6 +124,7 @@
     // pričekaj fontove prije prvih sličica predložaka
     await Promise.all(['Unbounded', 'Raleway', 'Lato'].map(f => YS.loadFont(f)));
     await Brands.load();
+    YS_TEMPLATES.load().catch(e => console.warn(e));   // u pozadini; paneli se osvježe kad stignu
     setupHome();
     $('#user-label').textContent = Store.displayName + (Store.profile && Store.profile.is_admin ? ' · admin' : '');
     $('#htab-admin').classList.toggle('hidden', !(Store.profile && Store.profile.is_admin));
@@ -169,7 +174,7 @@
       const when = d.updated_at ? new Date(d.updated_at).toLocaleString('hr-HR', { dateStyle: 'medium', timeStyle: 'short' }) : '';
       card.innerHTML = `<div class="thumb">${d.thumbnail ? `<img src="${d.thumbnail}" alt="">` : ''}</div>
         <div class="meta"><strong></strong><span>${d.width} × ${d.height} · ${when}</span></div>
-        <div class="card-actions"><button data-a="dup">Kopiraj</button><button data-a="del">Obriši</button></div>`;
+        <div class="card-actions"><button data-a="dup">Kopiraj</button><button data-a="move" title="Premjesti ili kopiraj u projekt">U projekt</button><button data-a="del">Obriši</button></div>`;
       card.querySelector('strong').textContent = d.title || 'Bez naslova';
       card.addEventListener('click', async e => {
         const a = e.target.dataset.a;
@@ -178,6 +183,7 @@
           if (!confirm(`Obrisati "${d.title}"? Ovo se ne može poništiti.`)) return;
           await Store.deleteDesign(d.id); toast('Dizajn obrisan.'); return loadDesigns();
         }
+        if (a === 'move') { e.stopPropagation(); return Projects.openMoveCopy(d, loadDesigns); }
         if (a === 'dup') { e.stopPropagation(); await Store.duplicateDesign(d.id); toast('Kopija napravljena.'); return loadDesigns(); }
         try { openDesign(await Store.getDesign(d.id)); } catch (err) { toast('Ne mogu otvoriti dizajn: ' + err.message); }
       });

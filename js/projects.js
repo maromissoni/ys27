@@ -257,6 +257,7 @@
       el('div', { class: 'card-actions' },
         el('button', { onclick: e => { e.stopPropagation(); openVersions(d); }, title: 'Napravi iste dizajne u drugim formatima' }, 'Verzije'),
         el('button', { onclick: async e => { e.stopPropagation(); await Store.duplicateDesign(d.id); toast('Kopija napravljena.'); refresh(); } }, 'Kopiraj'),
+        el('button', { onclick: e => { e.stopPropagation(); openMoveCopy(d, refresh); }, title: 'Premjesti ili kopiraj u drugi projekt' }, 'Premjesti'),
         el('button', { onclick: async e => {
           e.stopPropagation();
           if (!confirm(`Obrisati "${d.title}"? Ovo se ne može poništiti.`)) return;
@@ -287,6 +288,40 @@
       const rec = await designFromItem(it, P.current, null);
       openDesign(rec.id);
     }
+  }
+
+  /* Premjesti / kopiraj dizajn u drugi projekt (ili u osobne dizajne) */
+  async function openMoveCopy(d, onDone) {
+    let projects = [];
+    try { projects = await Store.listProjects(); } catch (e) { toast('Ne mogu učitati projekte: ' + e.message); return; }
+    const mine = !d.user_id || !Store.user || d.user_id === Store.user.id;
+    const here = d.project_id || null;
+    const opts = [{ id: null, name: 'Osobni dizajni (bez projekta)' }, ...projects.map(p => ({ id: p.id, name: p.name }))];
+    const list = el('div', { class: 'move-list' }, ...opts.map(o => el('label', { class: 'row check-row' + (o.id === here ? ' current' : '') },
+      el('input', { type: 'radio', name: 'move-target', value: o.id || '', disabled: o.id === here }),
+      el('span', {}, o.name), o.id === here ? el('span', { class: 'muted tiny' }, 'trenutno ovdje') : null)));
+    const first = list.querySelector('input:not([disabled])'); if (first) first.checked = true;
+    const target = () => { const r = list.querySelector('input:checked'); return r ? (r.value || null) : undefined; };
+    const run = async move => {
+      const t = target();
+      if (t === undefined) return toast('Odaberi odredište.');
+      if (move && t === null && !mine) return toast('Tuđi dizajn ne možeš premjestiti u svoje osobne — kopiraj ga.');
+      try {
+        if (move) await Store.patchDesign(d.id, { project_id: t });
+        else {
+          const full = await Store.getDesign(d.id);
+          await Store.saveDesign({ ...full, id: Store.newId(), project_id: t, publish_at: null, title: full.title + (t === here ? ' (kopija)' : '') });
+        }
+        const name = opts.find(o => o.id === t).name;
+        toast((move ? 'Premješteno u: ' : 'Kopirano u: ') + name);
+        dlg.close(); onDone && onDone();
+      } catch (e) { toast((move ? 'Premještanje' : 'Kopiranje') + ' nije uspjelo: ' + (e.message || e)); }
+    };
+    const dlg = dialog('design-move', `Premjesti ili kopiraj: ${d.title || 'Bez naslova'}`, el('div', { class: 'wizard' },
+      el('p', { class: 'tiny muted' }, 'Premještanje seli dizajn; kopiranje ostavlja original i stvara kopiju u odabranom projektu.'), list),
+      [el('button', { class: 'btn btn-ghost', type: 'button', onclick: () => dlg.close() }, 'Odustani'),
+       el('button', { class: 'btn btn-ghost', type: 'button', onclick: () => run(false) }, 'Kopiraj ovamo'),
+       el('button', { class: 'btn btn-primary', type: 'button', onclick: () => run(true) }, 'Premjesti')]);
   }
 
   /* "Verzije": isti dizajn u drugim formatima */
@@ -595,5 +630,5 @@
     });
   }
 
-  window.Projects = { bind, renderList, openProject, openDesign, setContext, handleEditorExit, renderEditorAssets, STATUSES };
+  window.Projects = { openMoveCopy, bind, renderList, openProject, openDesign, setContext, handleEditorExit, renderEditorAssets, STATUSES };
 })();
