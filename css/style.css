@@ -365,3 +365,20 @@ textarea:focus{border-color:var(--lilac)}
 #project-assets h3{margin-top:0}
 #project-assets .btn{margin:8px 0 4px}
 @media (max-width:900px){.brief-grid,.wizard-row,.pack-grid{grid-template-columns:1fr}}
+
+/* ===== administracija ===== */
+.stat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px}
+.stat{background:#fff;border-radius:var(--r);padding:18px;box-shadow:0 1px 0 var(--line);display:flex;flex-direction:column;gap:4px}
+.stat strong{font-family:var(--f-display);font-size:30px;color:var(--violet)}
+.stat span{color:var(--ink-2);font-size:13px;font-weight:700}
+.table-wrap{overflow-x:auto}
+.admin-table{width:100%;border-collapse:collapse;font-size:13px}
+.admin-table th{text-align:left;font-size:12px;color:var(--ink-2);padding:8px 10px;border-bottom:1.5px solid var(--line);white-space:nowrap}
+.admin-table td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.admin-table tr.clickable{cursor:pointer}
+.admin-table tr.clickable:hover td{background:var(--bg)}
+.admin-table td.actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.user-cell{display:flex;align-items:center;gap:10px}
+.btn.danger{color:#B23A48}
+.btn.danger:hover{background:#FCE8EA}
+@media (max-width:900px){.stat-row{grid-template-columns:1fr 1fr}}
