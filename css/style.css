@@ -420,3 +420,17 @@ textarea:focus{border-color:var(--lilac)}
 .brand-save-preview{display:grid;place-items:center;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;border-radius:10px;padding:12px;margin-bottom:10px}
 .brand-save-preview img{max-width:100%;max-height:160px}
 .ctx-bar .btn.active{background:var(--violet);color:#fff}
+/* karusel */
+dialog.car-dialog{max-width:600px}
+.car-dialog .dialog-body{width:auto;box-sizing:border-box}
+.car-dialog .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.car-dialog input[type=number]{width:100%;box-sizing:border-box}
+.car-presets{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.chip-btn{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer;color:var(--ink)}
+.chip-btn.active,.chip-btn:hover{background:var(--violet);border-color:var(--violet);color:#fff}
+.field-label{font-size:13px;font-weight:700;margin-top:6px}
+.car-preview{display:grid;grid-auto-rows:1fr;gap:3px;width:auto;height:150px;max-width:100%;margin:12px auto 4px;background:var(--deep);padding:3px;border-radius:8px;box-sizing:border-box}
+.car-cell{background:var(--violet);color:#fff;font:700 13px Raleway,sans-serif;display:grid;place-items:center;border-radius:3px;min-width:0;min-height:0}
+.car-cell:nth-child(even){background:var(--lilac)}
+.car-info{text-align:center}
+.car-info.warn{color:#B23A48}
