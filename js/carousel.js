@@ -118,6 +118,10 @@
     const page = await Editor.templatePageToJSON(spec, TW, TH, TW, TH);
     const car = { cols, rows, w, h };
     page.carousel = car;
+    // pozadine slajdova (prvih cols×rows objekata) zaključaj → povlačenje po njima crta okvir za odabir
+    if (withStarter) page.objects.slice(0, cols * rows).forEach((o, i) => Object.assign(o, {
+      name: 'Pozadina slajda ' + (i + 1), locked: true, lockMovementX: true, lockMovementY: true,
+      lockScalingX: true, lockScalingY: true, lockRotation: true, hasControls: false }));
     if (Editor.design && !$('#view-editor').classList.contains('hidden')) { try { await Editor.save(); } catch (e) { /* */ } }
     await YSApp.openDesign({ id: Store.newId(), title: `Karusel ${cols * rows} slajdova`, width: TW, height: TH, pages: [page], carousel: car }, true, true);
     toast(`Karusel ${cols} × ${rows} spreman — crtkane linije su granice slajdova.`);

@@ -967,6 +967,82 @@
   /* ======================================================================
    * Povezivanje s uređivačem
    * ==================================================================== */
+  /* ======================================================================
+   * Okvir za odabir (povuci za odabir)
+   *  • s praznog platna ili sa zaključanog objekta (npr. pozadine)
+   *  • Cmd/Ctrl + povuci — i preko običnih objekata
+   *  • iz sivog prostora oko stranice
+   *  • Shift = dodaj postojećem odabiru
+   * ==================================================================== */
+  function selectables() {
+    return C().getObjects().filter(o => o.name !== '__bg' && o.visible !== false && !o.locked && o.selectable !== false && o.evented !== false &&
+      (!ISO.on || ISO.members.has(o)));
+  }
+  function selectInRect(r, add) {
+    const c = C(), hit = selectables().filter(o => {
+      const b = o.getBoundingRect(true, true);
+      return b.left < r.x2 && b.left + b.width > r.x1 && b.top < r.y2 && b.top + b.height > r.y1;
+    });
+    let list = hit;
+    if (add) { const cur = c.getActiveObjects(); list = [...new Set([...cur, ...hit])]; }
+    c.discardActiveObject();
+    if (list.length === 1) c.setActiveObject(list[0]);
+    else if (list.length) c.setActiveObject(new fabric.ActiveSelection(list, { canvas: c }));
+    c.requestRenderAll();
+    return list.length;
+  }
+  function bindMarquee(c) {
+    let pendingLocked = null;
+    // na platnu: zaključani objekt ili Cmd/Ctrl → Fabricov okvir umjesto pomicanja
+    c.on('mouse:down:before', opt => {
+      pendingLocked = null;
+      if (V.mode || V.direct || opt.e.button === 2) return;
+      const e = opt.e, a = c._activeObject;
+      if (a && a._findTargetCorner && a._findTargetCorner(c.getPointer(e, true))) return;   // ručke odabira
+      const t = c._target;
+      const mod = e.metaKey || e.ctrlKey;
+      if (t && (t.locked || mod) && !(t.isEditing)) {
+        if (t.locked && !mod) pendingLocked = t;
+        c._target = null;
+      }
+    });
+    c.on('mouse:up', opt => {
+      if (!pendingLocked) return;
+      const t = pendingLocked; pendingLocked = null;
+      if (!c.getActiveObject() && c.getObjects().includes(t)) { c.setActiveObject(t); c.requestRenderAll(); }   // običan klik = odaberi zaključani
+    });
+
+    // izvan stranice (sivi prostor)
+    const stage = document.getElementById('stage'); if (!stage) return;
+    let box = null, start = null;
+    stage.addEventListener('mousedown', e => {
+      if (e.button !== 0 || V.mode) return;
+      if (e.target.closest('canvas, .canvas-container, button, input, select, .ctx-bar, .iso-banner, .ctx-menu, .page-strip, .zoom-bar, .bottom-bar')) return;
+      if (e.target.closest('#stage') !== stage) return;
+      e.preventDefault();
+      start = { x: e.clientX, y: e.clientY, add: e.shiftKey };
+      box = el('div', { class: 'marquee-box' });
+      document.body.append(box);
+      upd(e);
+      const move = ev => upd(ev);
+      const up = ev => {
+        document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+        const rr = box.getBoundingClientRect(); box.remove(); box = null;
+        if (rr.width < 3 && rr.height < 3) { if (!start.add) { c.discardActiveObject(); c.requestRenderAll(); } return; }
+        const cr = c.upperCanvasEl.getBoundingClientRect(), inv = fabric.util.invertTransform(c.viewportTransform);
+        const p1 = fabric.util.transformPoint({ x: rr.left - cr.left, y: rr.top - cr.top }, inv);
+        const p2 = fabric.util.transformPoint({ x: rr.right - cr.left, y: rr.bottom - cr.top }, inv);
+        selectInRect({ x1: Math.min(p1.x, p2.x), y1: Math.min(p1.y, p2.y), x2: Math.max(p1.x, p2.x), y2: Math.max(p1.y, p2.y) }, start.add);
+      };
+      document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+    });
+    function upd(e) {
+      if (!box) return;
+      const x = Math.min(start.x, e.clientX), y = Math.min(start.y, e.clientY);
+      Object.assign(box.style, { left: x + 'px', top: y + 'px', width: Math.abs(e.clientX - start.x) + 'px', height: Math.abs(e.clientY - start.y) + 'px' });
+    }
+  }
+
   function selectAllIso() {
     const c = C();
     if (!ISO.on) return API().selectAll();
@@ -988,7 +1064,11 @@
       return ISO.members.has(t) ? t : null;
     };
     const origCollect = c._collectObjects.bind(c);
-    c._collectObjects = function (e) { const r = origCollect(e); return ISO.on ? r.filter(o => ISO.members.has(o)) : r; };
+    c._collectObjects = function (e) {
+      const r = origCollect(e).filter(o => !o.locked && o.name !== '__bg');
+      return ISO.on ? r.filter(o => ISO.members.has(o)) : r;
+    };
+    bindMarquee(c);
     const origToObjects = c._toObjects.bind(c);
     c._toObjects = function (methodName, props) { return ISO.on && ISO.members.size ? isoToObjects(this, methodName, props) : origToObjects(methodName, props); };
     c.on('after:render', opt => {
