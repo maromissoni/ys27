@@ -181,8 +181,8 @@
   function drawPen() {
     const c = C(), ctx = c.contextTop, P = V.pen; if (!P) return;
     c.clearContext(ctx);
-    const v = c.viewportTransform, z = c.getZoom();
-    ctx.save(); ctx.setTransform(v[0], v[1], v[2], v[3], v[4], v[5]);
+    const v = c.viewportTransform, z = c.getZoom(), r = c.getRetinaScaling ? c.getRetinaScaling() : (window.devicePixelRatio || 1);
+    ctx.save(); ctx.setTransform(v[0] * r, v[1] * r, v[2] * r, v[3] * r, v[4] * r, v[5] * r);   // Retina zasloni: 2× piksela
     const pts = P.pts.slice();
     if (pts.length) {
       ctx.lineWidth = 1.5 / z; ctx.strokeStyle = '#7053C7';
