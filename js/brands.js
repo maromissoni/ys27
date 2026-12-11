@@ -418,6 +418,7 @@
       onClick: () => x.type === 'fabric' ? Editor.insertSerialized(x.objects) : Editor.addImage(x.url) })));
     if (a.data.elements.length) box.append(eg);
     if (!isShared) box.append(el('button', { class: 'btn btn-ghost btn-block', style: 'margin-top:8px', onclick: async () => {
+      if (window.Vector) return Vector.saveToBrand();
       const cap = Editor.captureSelection();
       if (!cap) return toast('Najprije odaberi jedan ili više objekata na platnu.');
       const name = prompt('Naziv elementa:', 'Element ' + (a.data.elements.length + 1));
@@ -455,6 +456,6 @@
     for (const b of list) { const sp = b.data && b.data.spots && b.data.spots[hex]; if (sp) return sp; }
     return null;
   }
-  window.Brands = { rgbToCmyk, spotFor, load, active, colors, font, customFontFamilies, setActive, renderHomeCards, renderEditorPanel, renderBgSwatches,
+  window.Brands = { saveNow, rgbToCmyk, spotFor, load, active, colors, font, customFontFamilies, setActive, renderHomeCards, renderEditorPanel, renderBgSwatches,
     openBrand, bind, flushAll, byId, get list() { return B.list; }, get shared() { return B.shared; } };
 })();

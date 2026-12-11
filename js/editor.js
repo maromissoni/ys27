@@ -209,6 +209,7 @@
 
   async function loadPage(i) {
     E.pageIndex = i;
+    if (window.Vector) Vector.dropIso();
     const json = E.design.pages[i] || { objects: [], background: '#ffffff' };
     E.restoring = true;
     await ensureFonts(json);
@@ -233,6 +234,7 @@
   }
   async function restore(s) {
     E.restoring = true;
+    if (window.Vector) Vector.dropIso();
     const json = JSON.parse(s);
     await ensureFonts(json);
     await new Promise(r => E.canvas.loadFromJSON(json, r));

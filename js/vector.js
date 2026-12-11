@@ -59,7 +59,12 @@
     if (o.type === 'path') return o;
     let d = null;
     const w = o.width, h = o.height;
-    if (o.type === 'rect') d = `M0 0 L${w} 0 L${w} ${h} L0 ${h} Z`;
+    if (o.type === 'rect') {
+      const rx = Math.min(o.rx || 0, w / 2), ry = Math.min(o.ry || o.rx || 0, h / 2), k = 0.5523;
+      d = rx > 0 || ry > 0
+        ? `M${rx} 0 L${w - rx} 0 C${w - rx + rx * k} 0 ${w} ${ry - ry * k} ${w} ${ry} L${w} ${h - ry} C${w} ${h - ry + ry * k} ${w - rx + rx * k} ${h} ${w - rx} ${h} L${rx} ${h} C${rx - rx * k} ${h} 0 ${h - ry + ry * k} 0 ${h - ry} L0 ${ry} C0 ${ry - ry * k} ${rx - rx * k} 0 ${rx} 0 Z`
+        : `M0 0 L${w} 0 L${w} ${h} L0 ${h} Z`;
+    }
     else if (o.type === 'circle' || o.type === 'ellipse') {
       const rx = o.type === 'circle' ? o.radius : o.rx, ry = o.type === 'circle' ? o.radius : o.ry, k = 0.5523;
       d = `M${rx} 0 C${rx + rx * k} 0 ${2 * rx} ${ry - ry * k} ${2 * rx} ${ry} C${2 * rx} ${ry + ry * k} ${rx + rx * k} ${2 * ry} ${rx} ${2 * ry} C${rx - rx * k} ${2 * ry} 0 ${ry + ry * k} 0 ${ry} C0 ${ry - ry * k} ${rx - rx * k} 0 ${rx} 0 Z`;
@@ -78,6 +83,10 @@
     return p;
   }
   function replaceObject(oldObj, newObj) {
+    V.busy = true;
+    try { return replaceObject_(oldObj, newObj); } finally { V.busy = false; }
+  }
+  function replaceObject_(oldObj, newObj) {
     const c = C(), idx = c.getObjects().indexOf(oldObj);
     Editor.restoring = true; c.remove(oldObj); Editor.restoring = false;
     c.insertAt(newObj, idx >= 0 ? idx : c.getObjects().length);
@@ -628,6 +637,211 @@
     toast('Tekst je pretvoren u krivulje — sada ga uređuješ kao oblik (dvoklik/Uredi točke).');
   }
 
+
+  /* ======================================================================
+   * Ulazak u grafiku (izolacija, kao u Illustratoru)
+   * Grupa se privremeno rastavi na dijelove; ostatak platna je zatamnjen
+   * i zaključan. Spremanje/povijest i dalje vide jednu grupu.
+   * ==================================================================== */
+  const ISO = { on: false, members: new Set(), props: null, name: '' };
+  const GROUP_KEEP = ['name', 'isSvg', 'isVector', 'opacity', 'shadow', 'globalCompositeOperation', 'visible'];
+  const isGroupLike = o => o && o.type === 'group' && !o.frame && !o.locked;
+  function insertQuiet(fn) { const r = Editor.restoring; Editor.restoring = true; try { return fn(); } finally { Editor.restoring = r; } }
+  function explode(group) {
+    const c = C(), idx = c.getObjects().indexOf(group), items = group._objects.slice();
+    group._restoreObjectsState();
+    // prozirnost grupe prenesi na dijelove da izgled ostane isti
+    const op = group.opacity == null ? 1 : group.opacity;
+    insertQuiet(() => {
+      c.remove(group);
+      items.forEach((o, i) => { if (op !== 1) o.opacity = (o.opacity == null ? 1 : o.opacity) * op; c.insertAt(o, idx + i); o.setCoords(); });
+    });
+    return items;
+  }
+  function enterIso(group) {
+    if (!isGroupLike(group)) return false;
+    const c = C();
+    if (ISO.on && ISO.members.has(group)) {           // grupa unutar grafike → rastavi i nju (dodaje dijelove)
+      ISO.members.delete(group);
+      explode(group).forEach(o => ISO.members.add(o));
+    } else {
+      if (ISO.on) exitIso();
+      ISO.props = {}; GROUP_KEEP.forEach(k => { ISO.props[k] = group[k]; });
+      ISO.name = group.name || 'Grafika';
+      ISO.members = new Set(explode(group));
+      ISO.props.opacity = 1;                         // već prenesena na dijelove
+      ISO.on = true;
+    }
+    c.discardActiveObject();
+    showBanner(); API().buildCtx(); c.requestRenderAll();
+    return true;
+  }
+  function liveMembers() {
+    const all = C().getObjects();
+    return all.filter(o => ISO.members.has(o));
+  }
+  function exitIso() {
+    if (!ISO.on) return;
+    if (V.mode === 'points' || V.mode === 'ffg') exitMode(true);
+    const c = C(), mem = liveMembers();
+    ISO.on = false; ISO.members = new Set();
+    c.discardActiveObject();
+    if (mem.length) {
+      const idx = c.getObjects().indexOf(mem[0]);
+      insertQuiet(() => {
+        mem.forEach(o => c.remove(o));
+        const g = new fabric.Group(mem);
+        g.set(Object.fromEntries(Object.entries(ISO.props || {}).filter(([, v]) => v !== undefined)));
+        if (!g.name) g.name = ISO.name;
+        c.insertAt(g, Math.max(0, idx));
+        g.setCoords();
+        c.setActiveObject(g);
+      });
+    }
+    hideBanner();
+    API().record(); API().markDirty(); API().refreshLayers(); API().buildCtx(); c.requestRenderAll();
+  }
+  /* izlaz bez ponovnog grupiranja — kad se platno ionako učitava ispočetka (undo, druga stranica) */
+  function dropIso() { if (!ISO.on && !V.direct) return; ISO.on = false; ISO.members = new Set(); V.mode = null; V.target = null; hideBanner(); }
+
+  /* privremena grupa samo za spremanje: dijelovi ostaju na platnu */
+  function withTempGroup(fn) {
+    const c = C(), mem = liveMembers();
+    if (!mem.length) return fn(null);
+    const act = c._activeObject;
+    let sel = null;
+    if (act && act.type === 'activeSelection') { sel = act.getObjects(); c._discardActiveObject(); }
+    const editing = V.mode === 'points' && V.target;
+    const g = new fabric.Group(mem);
+    g.set(Object.fromEntries(Object.entries(ISO.props || {}).filter(([, v]) => v !== undefined)));
+    if (!g.name) g.name = ISO.name;
+    let out;
+    try { out = fn(g); }
+    finally {
+      g._restoreObjectsState();
+      mem.forEach(o => { delete o.group; o.setCoords(); });
+      if (sel) c._setActiveObject(new fabric.ActiveSelection(sel, { canvas: c }));
+      if (editing) V.target.setCoords();
+    }
+    return out;
+  }
+  function isoToObjects(c, methodName, props) {
+    const out = [];
+    let groupDone = false, groupJSON = null;
+    c._objects.forEach(o => {
+      if (o.excludeFromExport) return;
+      if (ISO.members.has(o)) {
+        if (!groupDone) {
+          groupDone = true;
+          groupJSON = withTempGroup(g => g ? c._toObject(g, methodName, props) : null);
+          if (groupJSON) out.push(groupJSON);
+        }
+        return;
+      }
+      out.push(c._toObject(o, methodName, props));
+    });
+    return out;
+  }
+
+  /* traka iznad platna dok si unutar grafike */
+  let banner = null;
+  function showBanner() {
+    if (!banner) {
+      banner = el('div', { class: 'iso-banner' });
+      ($('#stage') || document.body).append(banner);
+    }
+    banner.innerHTML = '';
+    banner.append(
+      el('span', { class: 'iso-path' }, el('strong', {}, ISO.name), V.direct ? ' · Izravni odabir (A)' : ''),
+      el('span', { class: 'iso-hint' }, 'Klik = dio · dvoklik = točke · Esc = izlaz'),
+      el('button', { class: 'btn btn-ghost btn-sm', onclick: () => saveToBrand() }, '★ Spremi u brend'),
+      el('button', { class: 'btn btn-primary btn-sm', onclick: () => { setDirect(false); exitIso(); } }, 'Gotovo'));
+    banner.hidden = false;
+  }
+  function hideBanner() {
+    if (!banner) return;
+    if (V.direct) { banner.innerHTML = ''; banner.append(el('span', { class: 'iso-path' }, el('strong', {}, 'Izravni odabir (A)'), ' — klikni bilo koji oblik ili grafiku za njezine točke'),
+      el('button', { class: 'btn btn-primary btn-sm', onclick: () => setDirect(false) }, 'Gotovo (V)')); banner.hidden = false; }
+    else banner.hidden = true;
+  }
+
+  /* ======================================================================
+   * Izravni odabir (A) — bijela strelica
+   * ==================================================================== */
+  function setDirect(on) {
+    V.direct = !!on;
+    const c = C(); if (!c) return;
+    if (!on && V.mode === 'points') exitMode(true);
+    if (ISO.on) showBanner(); else hideBanner();
+    if (on) toast('Izravni odabir: klikni oblik ili grafiku za točke · V ili Esc za kraj');
+    API().buildCtx(); c.requestRenderAll();
+  }
+  /* najdublji dio pod mišem: ulazi u grupe dok ne dođe do oblika */
+  function drillTo(e) {
+    const c = C();
+    for (let i = 0; i < 6; i++) {
+      const raw = rawFind(e);
+      if (raw && raw.type === 'group' && isGroupLike(raw) && (!ISO.on || ISO.members.has(raw))) { enterIso(raw); continue; }
+      if (raw && ISO.on && !ISO.members.has(raw) && raw.type === 'group' && isGroupLike(raw)) { enterIso(raw); continue; }
+      return raw;
+    }
+    return rawFind(e);
+  }
+  function editPointsAt(e) {
+    const t = drillTo(e);
+    if (t && isPathLike(t) && !t.locked) { setMode('points', t); return true; }
+    if (t) { C().setActiveObject(t); C().requestRenderAll(); API().buildCtx(); }
+    return false;
+  }
+  let rawFind = e => C().findTarget(e, false);
+
+  /* ======================================================================
+   * Spremi u brend (s odabirom brenda)
+   * ==================================================================== */
+  function captureForBrand() {
+    const c = C(), a = c.getActiveObject();
+    const whole = ISO.on && (!a || (a.type === 'activeSelection' && a.getObjects().length === liveMembers().length));
+    if (whole) {
+      return withTempGroup(g => {
+        if (!g) return null;
+        g.setCoords();
+        const thumb = g.toDataURL({ format: 'png', multiplier: Math.min(2, 240 / Math.max(g.getScaledWidth(), g.getScaledHeight())) });
+        return { objects: [g.toObject(Editor.PROPS)], thumb, name: ISO.name };
+      });
+    }
+    const cap = Editor.captureSelection();
+    if (cap && a) cap.name = a.type === 'activeSelection' ? 'Element' : (a.name || 'Element');
+    return cap;
+  }
+  function saveToBrand() {
+    const cap = captureForBrand();
+    if (!cap) return toast('Najprije odaberi objekt (ili uđi u grafiku) koji želiš spremiti.');
+    const own = (Brands.list || []).filter(b => !(Brands.shared || []).some(s => s.id === b.id));
+    if (!own.length) return toast('Nemaš vlastiti brend — napravi ga u kartici Brendovi.');
+    const act = Brands.active();
+    const sel = el('select', {}, ...own.map(b => el('option', { value: b.id, selected: act && act.id === b.id }, b.name)));
+    const name = el('input', { type: 'text', value: cap.name && !/^(Grafika \(SVG\)|Element)$/.test(cap.name) ? cap.name : '' , placeholder: 'npr. Mozaik kutak' });
+    const go = el('button', { class: 'btn btn-primary', type: 'button' }, 'Spremi element');
+    const d = el('dialog', {}, el('div', { class: 'dialog-body' }, el('h3', {}, 'Spremi u brend kao element'),
+      el('div', { class: 'brand-save-preview' }, el('img', { src: cap.thumb, alt: '' })),
+      el('label', {}, 'Naziv', name), el('label', {}, 'Brend', sel),
+      el('p', { class: 'tiny muted' }, 'Sprema se kao novi element (original ostaje). Naći ćeš ga u panelu Brend → Elementi i na stranici brenda.'),
+      el('div', { class: 'dialog-actions' }, el('button', { class: 'btn btn-ghost', type: 'button', onclick: () => d.close() }, 'Odustani'), go)));
+    document.body.append(d); d.addEventListener('close', () => setTimeout(() => d.remove(), 50)); d.showModal();
+    setTimeout(() => name.focus(), 30);
+    go.addEventListener('click', async () => {
+      const b = own.find(x => x.id === sel.value);
+      go.disabled = true;
+      b.data.elements = b.data.elements || [];
+      b.data.elements.push({ id: Store.newId(), type: 'fabric', name: name.value.trim() || ('Element ' + (b.data.elements.length + 1)), objects: cap.objects, thumb: cap.thumb });
+      try {
+        await Brands.saveNow(b);
+        d.close(); toast(`Spremljeno u brend "${b.name}" ✓`);
+        Brands.renderEditorPanel();
+      } catch (e) { b.data.elements.pop(); go.disabled = false; toast('Nije spremljeno: ' + (e.message || e)); }
+    });
+  }
+
   /* ======================================================================
    * Kontekstna traka: alati ovisno o odabiru i načinu rada
    * ==================================================================== */
@@ -682,11 +896,14 @@
       out.push(el('button', { class: 'btn btn-ghost btn-sm', onclick: () => setMode('ffg', o) }, '🎨 Gradijent'));
     }
     if (o.type === 'image') out.push(el('button', { class: 'btn btn-ghost btn-sm', title: 'Image Trace: slika → vektori', onclick: () => openTrace(o) }, '✦ Vektoriziraj'));
+    if (isGroupLike(o)) out.push(el('button', { class: 'btn btn-ghost btn-sm', title: 'Uredi pojedine dijelove i njihove točke (dvoklik)', onclick: () => enterIso(o) }, '◇ Uredi dijelove'));
+    out.push(el('button', { class: 'btn btn-ghost btn-sm', title: 'Spremi u brend kao element', onclick: () => saveToBrand() }, '★ U brend'));
     return out;
   }
   function drawTools() {
     return [el('button', { class: 'btn btn-ghost btn-sm', title: 'Olovka (P)', onclick: () => setMode('pen') }, '✒️ Olovka'),
-      el('button', { class: 'btn btn-ghost btn-sm', title: 'Slobodno crtanje (B)', onclick: () => setMode('pencil') }, '✏️ Crtanje')];
+      el('button', { class: 'btn btn-ghost btn-sm', title: 'Slobodno crtanje (B)', onclick: () => setMode('pencil') }, '✏️ Crtanje'),
+      el('button', { class: 'btn btn-ghost btn-sm' + (V.direct ? ' active' : ''), title: 'Izravni odabir — točke bilo kojeg oblika ili grafike (A)', onclick: () => setDirect(!V.direct) }, '◇ Izravni odabir')];
   }
 
   /* ======================================================================
@@ -696,8 +913,10 @@
   function closeMenu() { if (menu) { menu.remove(); menu = null; } }
   function openMenu(e) {
     e.preventDefault();
-    if (V.mode) return;
+    if (V.mode === 'pen' || V.mode === 'pencil') return;
+    if (V.mode) exitMode(true);
     const c = C(), a = API();
+    const rawT = rawFind(e);
     const target = c.findTarget(e, false);
     const act = c.getActiveObject();
     if (target && (!act || (act !== target && !(act.type === 'activeSelection' && act.contains(target))))) {
@@ -709,10 +928,12 @@
       el('span', {}, label), key ? el('kbd', {}, key) : null));
     const sepI = () => items.push(el('div', { class: 'cm-sep' }));
     const mod = /Mac/i.test(navigator.platform) ? '⌘' : 'Ctrl+';
+    if (!o && rawT && isGroupLike(rawT) && !ISO.on) { /* ne bi se trebalo dogoditi */ }
     if (o) {
       item('Kopiraj', a.copy, mod + 'C'); item('Zalijepi', () => a.paste(), mod + 'V'); item('Dupliciraj', a.duplicate, mod + 'D');
       sepI();
       if (isPathLike(o)) item('◇ Uredi točke', () => setMode('points', o));
+      if (isGroupLike(o)) { item('◇ Uredi točke (dio pod mišem)', () => editPointsAt(e)); item('Uđi u grafiku (uredi dijelove)', () => enterIso(o)); }
       if (isPathLike(o) || o.type === 'textbox') item('🎨 Slobodni gradijent', () => setMode('ffg', o));
       if (o.type === 'textbox') item('Tekst u krivulje', () => textToOutlines(o).catch(err => toast('Nije uspjelo: ' + err.message)));
       if (o.type === 'image') { item('✦ Vektoriziraj (Image Trace)', () => openTrace(o)); item('Postavi kao pozadinu', () => a.setBgImage(o.getSrc()).then(() => C().remove(o))); }
@@ -724,20 +945,17 @@
       item('Centriraj na stranici', () => { a.alignToPage('center'); a.alignToPage('middle'); });
       item('Zrcali vodoravno', () => a.flip('x')); item('Zrcali okomito', () => a.flip('y'));
       item(o.locked ? 'Otključaj' : 'Zaključaj', a.toggleLock);
-      item('Spremi u brend kao element', async () => {
-        const cap = a.captureSelection(); const b = Brands.active();
-        if (!cap || !b || (b.user_id && Store.user && b.user_id !== Store.user.id)) return toast('Odaberi vlastiti brend u panelu Brend.');
-        b.data.elements.push({ id: Store.newId(), type: 'fabric', name: 'Element ' + (b.data.elements.length + 1), objects: cap.objects, thumb: cap.thumb });
-        try { await Store.saveBrand(b); toast('Spremljeno u brend "' + b.name + '".'); Brands.renderEditorPanel(); } catch (err) { toast('Nije spremljeno: ' + err.message); }
-      });
+      item('★ Spremi u brend…', saveToBrand);
+      if (ISO.on) item('Izađi iz grafike', () => { setDirect(false); exitIso(); }, 'Esc');
       sepI();
       item('Obriši', a.del, 'Del', true);
     } else {
       item('Zalijepi', () => a.paste(), mod + 'V');
-      item('Odaberi sve', a.selectAll, mod + 'A');
+      item('Odaberi sve', selectAllIso, mod + 'A');
       sepI();
       item('✒️ Olovka', () => setMode('pen'), 'P'); item('✏️ Slobodno crtanje', () => setMode('pencil'), 'B');
       item('Dodaj tekst', () => a.addText('body'), 'T');
+      if (ISO.on) { sepI(); item('★ Spremi cijelu grafiku u brend…', saveToBrand); item('Izađi iz grafike', () => { setDirect(false); exitIso(); }, 'Esc'); }
     }
     menu = el('div', { class: 'ctx-menu' }, ...items);
     document.body.append(menu);
@@ -749,9 +967,63 @@
   /* ======================================================================
    * Povezivanje s uređivačem
    * ==================================================================== */
+  function selectAllIso() {
+    const c = C();
+    if (!ISO.on) return API().selectAll();
+    const mem = liveMembers().filter(o => !o.locked && o.visible !== false);
+    c.discardActiveObject();
+    if (mem.length === 1) c.setActiveObject(mem[0]);
+    else if (mem.length) c.setActiveObject(new fabric.ActiveSelection(mem, { canvas: c }));
+    c.requestRenderAll();
+  }
   function bind() {
     const c = C();
-    c.on('mouse:down', opt => { if (V.mode === 'pen') penDown(opt); });
+    /* izolacija: samo dijelovi grafike su klikabilni, a spremanje vidi jednu grupu */
+    const origFind = c.findTarget.bind(c);
+    rawFind = e => origFind(e, false);
+    c.findTarget = function (e, skip) {
+      const t = origFind(e, skip);
+      if (!ISO.on || !t) return t;
+      if (t === this._activeObject && t.type === 'activeSelection') return t;
+      return ISO.members.has(t) ? t : null;
+    };
+    const origCollect = c._collectObjects.bind(c);
+    c._collectObjects = function (e) { const r = origCollect(e); return ISO.on ? r.filter(o => ISO.members.has(o)) : r; };
+    const origToObjects = c._toObjects.bind(c);
+    c._toObjects = function (methodName, props) { return ISO.on && ISO.members.size ? isoToObjects(this, methodName, props) : origToObjects(methodName, props); };
+    c.on('after:render', opt => {
+      if (V.mode === 'pen') drawPen();
+      if (!ISO.on) return;
+      const ctx = opt.ctx || c.contextContainer;
+      if (ctx !== c.contextContainer) return;
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,255,255,0.62)';
+      ctx.fillRect(0, 0, c.width, c.height);
+      const v = c.viewportTransform;
+      ctx.transform(v[0], v[1], v[2], v[3], v[4], v[5]);
+      liveMembers().forEach(o => o.visible !== false && o.render(ctx));
+      ctx.restore();
+      if (c._activeObject && !c.controlsAboveOverlay) c.drawControls(ctx);   // točke i ručke iznad zatamnjenja
+    });
+    // mora se izvršiti prije spremanja povijesti u uređivaču → stavi na početak popisa
+    const addMember = opt => { if (ISO.on && opt.target && !Editor.restoring) ISO.members.add(opt.target); };
+    c.on('object:added', addMember);
+    const L = c.__eventListeners['object:added']; L.splice(L.indexOf(addMember), 1); L.unshift(addMember);
+
+    c.on('mouse:down', opt => { if (V.mode === 'pen') return penDown(opt); });
+    // izravni odabir: prije Fabricova odabira uđi do dijela pod mišem i pokaži točke
+    c.on('mouse:down:before', opt => {
+      if (!V.direct || (V.mode && V.mode !== 'points') || opt.e.button === 2) return;
+      if (V.mode === 'points' && V.target && V.target._findTargetCorner(c.getPointer(opt.e, true))) return; // klik na točku
+      const raw = rawFind(opt.e);
+      if (V.mode === 'points' && raw === V.target) return;
+      V.busy = true;
+      try {
+        if (V.mode === 'points') exitMode(true);
+        if (!raw) { if (ISO.on) c.discardActiveObject(); return; }
+        editPointsAt(opt.e);
+      } finally { V.busy = false; c._target = c.findTarget(opt.e, false) || null; }
+    });
     c.on('mouse:move', opt => { if (V.mode === 'pen') penMove(opt); });
     c.on('mouse:up', () => { if (V.mode === 'pen') penUp(); });
     c.on('path:created', opt => {
@@ -760,33 +1032,64 @@
       API().refreshLayers();
     });
     c.on('mouse:dblclick', opt => {
-      if (V.mode) return;
+      if (V.mode === 'pen' || V.mode === 'pencil') return;
+      if (V.mode === 'points') return;   // dvoklik na rub dodaje točku (insertOnDblClick)
       const t = opt.target;
-      if (t && isPathLike(t) && !t.locked) setMode('points', t);
+      if (!t) { if (ISO.on) { setDirect(false); exitIso(); } return; }
+      if (t.locked) return;
+      if (isGroupLike(t)) { enterIso(t); const inner = c.findTarget(opt.e, false); if (inner && !isGroupLike(inner)) { c.setActiveObject(inner); c.requestRenderAll(); API().buildCtx(); } return; }
+      if (isPathLike(t)) setMode('points', t);
     });
-    c.on('selection:cleared', () => { if (V.mode === 'points' || V.mode === 'ffg') exitMode(); });
-    c.on('selection:updated', () => { if ((V.mode === 'points' || V.mode === 'ffg') && C().getActiveObject() !== V.target) exitMode(); });
-    c.on('after:render', () => { if (V.mode === 'pen') drawPen(); });
-    // desni klik (i Ctrl+klik na Macu)
+    c.on('selection:cleared', () => { if (!V.busy && (V.mode === 'points' || V.mode === 'ffg')) exitMode(); });
+    c.on('selection:updated', () => {
+      if (V.busy || V.mode !== 'points' && V.mode !== 'ffg') return;
+      const a = c.getActiveObject();
+      if (a === V.target) return;
+      const wasPoints = V.mode === 'points';
+      exitMode(true);
+      if (wasPoints && a && isPathLike(a) && !a.locked) setMode('points', a); else API().buildCtx();
+    });
+    // dodavanje iz lijevih panela (oblici, tekst, predlošci, prijenosi, elementi brenda) izlazi iz grafike;
+    // boje i slojevi ostaju unutra pa se mogu primijeniti na odabrani dio
+    document.addEventListener('pointerdown', e => {
+      if (!ISO.on) return;
+      const t = e.target.closest('#panel, .rail');
+      if (!t || e.target.closest('.swatch, .swatches, [data-section="layers"], .rail-btn')) return;
+      if (e.target.closest('button, .asset-tile, .tpl-card, .shape-btn, img, input[type=file], label')) { setDirect(false); exitIso(); }
+    }, true);
+        // desni klik (i Ctrl+klik na Macu)
     c.upperCanvasEl.addEventListener('contextmenu', openMenu);
     document.addEventListener('mousedown', e => { if (menu && !menu.contains(e.target)) closeMenu(); });
     window.addEventListener('blur', closeMenu);
     document.addEventListener('keydown', e => {
       if (menu && e.key === 'Escape') { closeMenu(); e.preventDefault(); e.stopImmediatePropagation(); return; }
       if ($('#view-editor').classList.contains('hidden')) return;
+      if (document.querySelector('dialog[open]')) return;
       const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || (c.getActiveObject() && c.getActiveObject().isEditing);
+      const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
       if (V.mode) {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (V.mode === 'pen' && V.pen && V.pen.pts.length >= 2) { finishPen(false); exitMode(); } else exitMode(); return; }
-        if (e.key === 'Enter' && V.mode === 'pen') { e.preventDefault(); e.stopImmediatePropagation(); finishPen(false); setMode('pen'); return; }
-        if (V.mode === 'pen' && (e.key === 'Backspace' || e.key === 'Delete') && V.pen) { e.preventDefault(); e.stopImmediatePropagation(); V.pen.pts.pop(); drawPen(); return; }
+        if (e.key === 'Escape') { stop(); if (V.mode === 'pen' && V.pen && V.pen.pts.length >= 2) { finishPen(false); exitMode(); } else exitMode(); return; }
+        if (e.key === 'Enter' && V.mode === 'pen') { stop(); finishPen(false); setMode('pen'); return; }
+        if (V.mode === 'pen' && (e.key === 'Backspace' || e.key === 'Delete') && V.pen) { stop(); V.pen.pts.pop(); drawPen(); return; }
         if (V.mode === 'points' || V.mode === 'ffg') { if (e.key === 'Delete' || e.key === 'Backspace') { e.stopImmediatePropagation(); return; } }
       }
-      if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === 'p' || e.key === 'P') { e.preventDefault(); e.stopImmediatePropagation(); setMode('pen'); }
-      if (e.key === 'b' || e.key === 'B') { e.preventDefault(); e.stopImmediatePropagation(); setMode('pencil'); }
+      if (typing) return;
+      if (e.key === 'Escape' && (ISO.on || V.direct)) {
+        stop();
+        if (c.getActiveObject() && ISO.on) { c.discardActiveObject(); c.requestRenderAll(); return; }
+        if (ISO.on) { exitIso(); return; }
+        setDirect(false); return;
+      }
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'a' || e.key === 'A') && ISO.on) { stop(); selectAllIso(); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'p' || e.key === 'P') { stop(); setMode('pen'); }
+      if (e.key === 'b' || e.key === 'B') { stop(); setMode('pencil'); }
+      if (e.key === 'a' || e.key === 'A') { stop(); setDirect(true); }
+      if ((e.key === 'v' || e.key === 'V') && V.direct) { stop(); setDirect(false); }
     }, true);
   }
 
   window.Vector = { bind, modeTools, ctxTools, drawTools, setMode, exitMode, textToOutlines, traceImage, openTrace,
+    enterIso, exitIso, dropIso, setDirect, saveToBrand, editPointsAt, get isolated() { return ISO.on; }, get direct() { return !!V.direct; },
     get mode() { return V.mode; } };
 })();
