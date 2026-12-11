@@ -192,6 +192,7 @@
   window.YS_TEMPLATES = { TEMPLATES, TEXT_COMBOS, CAMPAIGNS, H, S, B };
 
   /* ---------- predlošci iz baze (admin ih dodaje, mijenja i skriva; vide ih svi) ---------- */
+  if (window.Carousel) TEMPLATES.unshift(window.Carousel.TEMPLATE);
   const BUILTIN = TEMPLATES.slice();
   const fromRow = r => ({ id: r.builtin_id || r.id, dbId: r.id, builtinId: r.builtin_id || null, name: r.name, size: r.size || `${r.width} × ${r.height}`,
     w: r.width, h: r.height, pages: r.pages, json: true, thumb: r.thumbnail || null, rev: r.updated_at });

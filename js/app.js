@@ -198,6 +198,7 @@
   }
 
   async function createFromTemplate(t) {
+    if (t.special === 'carousel') return Carousel.open();
     toast('Pripremam predložak…');
     const pages = [];
     for (const p of t.pages) pages.push(await Editor.templatePageToJSON(p, t.w, t.h, t.w, t.h));

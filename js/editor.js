@@ -179,6 +179,7 @@
     c.on('object:rotating', e => { if (e.e.shiftKey) e.target.angle = Math.round(e.target.angle / 15) * 15; });
     c.on('mouse:up', () => { if (E.guides.x !== null || E.guides.y !== null) { E.guides = { x: null, y: null }; c.requestRenderAll(); } });
     c.on('after:render', drawGuides);
+    c.on('after:render', o => { if (window.Carousel && E.design) Carousel.drawGrid(o, c, E.design); });
     c.on('mouse:dblclick', e => { if (e.target && e.target.frame) toast('Odaberi sliku u "Prijenosi" da ispuniš okvir.'); });
 
     $('#stage').addEventListener('wheel', e => {
@@ -196,6 +197,7 @@
   async function open(design) {
     if (!E.canvas) init();
     E.design = design;
+    design.carousel = design.carousel || (design.pages && design.pages[0] && design.pages[0].carousel) || null;
     E.pageIndex = 0; E.thumbs = [];
     $('#design-title').value = design.title || 'Bez naslova';
     $('#save-status').textContent = '';
@@ -222,7 +224,11 @@
     updateUndoButtons(); buildCtx(); refreshLayers(); renderPagesStrip();
   }
 
-  function currentJSON() { return E.canvas.toJSON(PROPS); }
+  function currentJSON() {
+    const j = E.canvas.toJSON(PROPS);
+    if (E.design && E.design.carousel) j.carousel = E.design.carousel;
+    return j;
+  }
   function commitPage() { if (E.design) E.design.pages[E.pageIndex] = currentJSON(); }
 
   /* ---------- povijest ---------- */
@@ -327,7 +333,7 @@
     const ctx = opt.ctx || E.canvas.getContext();
     const v = E.canvas.viewportTransform;
     ctx.save();
-    ctx.setTransform(v[0], v[1], v[2], v[3], v[4], v[5]);
+    ctx.transform(v[0], v[1], v[2], v[3], v[4], v[5]);
     ctx.strokeStyle = '#F0965A'; ctx.lineWidth = 1.5 / E.zoom; ctx.setLineDash([6 / E.zoom, 4 / E.zoom]);
     ctx.beginPath();
     if (E.guides.x !== null) { ctx.moveTo(E.guides.x, 0); ctx.lineTo(E.guides.x, E.design.height); }
@@ -1026,6 +1032,7 @@
       bar.append(el('span', { class: 'ctx-hint' }, 'Pozadina stranice'),
         colorChip(typeof E.canvas?.backgroundColor === 'string' ? E.canvas.backgroundColor : '#ffffff',
           (v, fin) => { if (fin === false) { E.canvas.backgroundColor = v; E.canvas.requestRenderAll(); } else setBgColor(v || '#ffffff'); }),
+        ...(window.Carousel && Carousel.info(E.design) ? [sep(), ...Carousel.ctxTools(E.design, { setCols })] : []),
         sep(), ...(window.Vector ? Vector.drawTools() : []),
         sep(), el('span', { class: 'ctx-hint' }, 'Desni klik = brze radnje · P = olovka · dvoklik na oblik = uredi točke'));
       return;
@@ -1168,6 +1175,7 @@
    * Predlošci u uređivaču
    * ============================================================ */
   async function applyTemplate(tpl) {
+    if (tpl.special === 'carousel') return Carousel.open();
     const ok = E.canvas.getObjects().length === 0 || confirm('Zamijeniti sadržaj trenutne stranice predloškom?');
     if (!ok) return;
     $('#save-status').textContent = 'Učitavanje predloška…';
@@ -1251,6 +1259,7 @@
         return download(URL.createObjectURL(blob), slug() + '.ys27.json');
       }
       if (fmt === 'print') return await printPDF(idx);
+      if (fmt.startsWith('slides-')) return await Carousel.exportSlides(E.design, idx, 1, fmt.slice(7), slug());   // točno odabrana veličina slajda
       if (fmt === 'pdf') {
         const { jsPDF } = window.jspdf;
         const pdf = new jsPDF({ orientation: Wd > Hd ? 'landscape' : 'portrait', unit: 'px', format: [Wd, Hd], hotfixes: ['px_scaling'], compress: true });
@@ -1411,7 +1420,7 @@
       el('div', { class: 'meta' }, el('strong', {}, tpl.name), el('span', {}, tpl.size)));
     if (!isAdmin()) return card;
     return el('div', { class: 'tpl-wrap' }, card, el('div', { class: 'tpl-admin' },
-      el('button', { type: 'button', title: 'Uredi predložak (admin)', onclick: e => { e.stopPropagation(); editTemplate(tpl); } }, '✎'),
+      tpl.special ? null : el('button', { type: 'button', title: 'Uredi predložak (admin)', onclick: e => { e.stopPropagation(); editTemplate(tpl); } }, '✎'),
       el('button', { type: 'button', title: tpl.builtinId ? 'Sakrij predložak (admin)' : 'Obriši predložak (admin)', onclick: async e => {
         e.stopPropagation();
         if (!confirm(tpl.builtinId ? `Sakriti predložak "${tpl.name}" za sve korisnike? (Vraćaš ga u Admin → Predlošci.)` : `Obrisati predložak "${tpl.name}" za sve korisnike?`)) return;
@@ -1566,8 +1575,15 @@
     $('#zoom-range').addEventListener('input', e => setZoom(e.target.value / 100));
     $('#design-title').addEventListener('change', markDirty);
     $('#btn-home').addEventListener('click', async () => { await save(); E.design = null; E.onExit && E.onExit(); });
-    $('#btn-download').addEventListener('click', e => { e.stopPropagation(); printDefaults(); $('#download-menu').classList.toggle('open'); });
-    const syncPrint = () => { const pr = $('#dl-format').value === 'print'; $('#dl-print').hidden = !pr; $('#dl-scale').closest('label').hidden = pr; };
+    $('#btn-download').addEventListener('click', e => { e.stopPropagation(); printDefaults();
+      const car = !!(window.Carousel && Carousel.info(E.design));
+      document.querySelectorAll('#dl-format .car-only').forEach(o => { o.hidden = !car; o.disabled = !car; });
+      const f = $('#dl-format');
+      if (car && !f.dataset.carSet) { f.value = 'slides-jpg'; f.dataset.carSet = '1'; }
+      if (!car && f.value.startsWith('slides-')) f.value = 'png';
+      if (!car) delete f.dataset.carSet;
+      syncPrint(); $('#download-menu').classList.toggle('open'); });
+    const syncPrint = () => { const v = $('#dl-format').value, pr = v === 'print'; $('#dl-print').hidden = !pr; $('#dl-scale').closest('label').hidden = pr || v.startsWith('slides-'); };
     $('#dl-format').addEventListener('change', syncPrint);
     $('#pr-w').addEventListener('input', () => { $('#pr-h').value = +((+$('#pr-w').value) * H() / W()).toFixed(1); });
     $('#pr-h').addEventListener('input', () => { $('#pr-w').value = +((+$('#pr-h').value) * W() / H()).toFixed(1); });
@@ -1660,6 +1676,20 @@
   function selectAll() {
     const objs = E.canvas.getObjects().filter(o => o.name !== BG_NAME && o.visible !== false && !o.locked);
     if (objs.length) { E.canvas.discardActiveObject(); E.canvas.setActiveObject(new fabric.ActiveSelection(objs, { canvas: E.canvas })); E.canvas.requestRenderAll(); }
+  }
+
+  /* Karusel: promijeni broj stupaca (slajdova) */
+  function setCols(n) {
+    const g = window.Carousel && Carousel.info(E.design); if (!g || n < 1) return;
+    commitPage();
+    const nw = Math.round(n * g.sw);
+    E.design.width = nw;
+    E.design.carousel = { ...E.design.carousel, cols: n };
+    E.canvas.getObjects().filter(o => o.name === BG_NAME).forEach(o => o.set({ width: nw / (o.scaleX || 1) }));
+    // nova slajd-pozadina: produži boju zadnjeg slajda ako nema pozadinskog pravokutnika
+    fitZoom(); E.canvas.requestRenderAll();
+    commitPage(); record(); markDirty(); renderAllThumbs(); buildCtx();
+    toast(n > g.cols ? 'Dodan slajd ' + n + '.' : 'Uklonjen zadnji slajd.');
   }
 
   /* Umetni spremljene (serijalizirane) objekte, npr. element brenda */
