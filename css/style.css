@@ -412,3 +412,11 @@ textarea:focus{border-color:var(--lilac)}
 .print-opts .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ctx-menu{max-height:calc(100vh - 16px);overflow:auto}
 .spot-num{flex-direction:row !important;margin:0}
+/* ulazak u grafiku / izravni odabir */
+.iso-banner{position:absolute;left:50%;top:64px;transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:10px;background:var(--deep);color:#fff;padding:6px 8px 6px 14px;border-radius:999px;box-shadow:0 8px 24px rgba(29,18,56,.25);font-size:13px;white-space:nowrap}
+.iso-banner .iso-hint{opacity:.7;font-size:12px}
+.iso-banner .btn-ghost{background:rgba(255,255,255,.12);color:#fff}
+.iso-banner .btn-ghost:hover{background:rgba(255,255,255,.22)}
+.brand-save-preview{display:grid;place-items:center;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;border-radius:10px;padding:12px;margin-bottom:10px}
+.brand-save-preview img{max-width:100%;max-height:160px}
+.ctx-bar .btn.active{background:var(--violet);color:#fff}
