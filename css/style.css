@@ -434,3 +434,4 @@ dialog.car-dialog{max-width:600px}
 .car-cell:nth-child(even){background:var(--lilac)}
 .car-info{text-align:center}
 .car-info.warn{color:#B23A48}
+.marquee-box{position:fixed;z-index:50;border:1px solid #7053C7;background:rgba(167,139,249,.12);pointer-events:none}
