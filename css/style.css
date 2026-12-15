@@ -435,3 +435,21 @@ dialog.car-dialog{max-width:600px}
 .car-info{text-align:center}
 .car-info.warn{color:#B23A48}
 .marquee-box{position:fixed;z-index:50;border:1px solid #7053C7;background:rgba(167,139,249,.12);pointer-events:none}
+/* mreža, razmaci, zamjena */
+.grid-btn.on{background:var(--violet);color:#fff}
+.grid-pop-wrap{position:fixed;z-index:60;width:340px;background:#fff;border-radius:14px;box-shadow:0 14px 40px rgba(29,18,56,.22);padding:14px}
+.grid-pop{display:flex;flex-direction:column;gap:10px}
+.grid-presets{display:flex;flex-wrap:wrap;gap:6px}
+.grid-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid-fields label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:700}
+.grid-fields input,.grid-fields select{width:100%;box-sizing:border-box;padding:6px 8px}
+.gap-pop{display:flex;flex-direction:column;gap:8px;min-width:280px}
+.gap-row{display:grid;grid-template-columns:96px 1fr auto;gap:8px;align-items:center;font-size:13px}
+.gap-row input{width:100%;box-sizing:border-box;padding:6px 8px}
+.swap-pop{display:flex;flex-direction:column;gap:8px;width:300px;max-height:60vh;overflow:auto}
+.swap-title{font-size:12px;font-weight:800;color:var(--ink-2);margin-top:4px}
+.swap-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.swap-tile{aspect-ratio:1;border:1px solid var(--line);border-radius:10px;background:repeating-conic-gradient(#f3f3f6 0 25%,#fff 0 50%) 0 0/12px 12px;cursor:pointer;padding:6px;display:grid;place-items:center;font-size:11px}
+.swap-tile img{max-width:100%;max-height:100%;object-fit:contain}
+.swap-tile:hover{border-color:var(--violet)}
+.swap-tile.current{outline:2px solid var(--violet);outline-offset:1px}
