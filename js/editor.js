@@ -191,6 +191,7 @@
     bindUI();
     buildPanels();
     if (window.Vector) Vector.bind();
+    if (window.Layout) Layout.bind();
   }
 
   /* ---------- otvaranje dizajna ---------- */
@@ -198,6 +199,8 @@
     if (!E.canvas) init();
     E.design = design;
     design.carousel = design.carousel || (design.pages && design.pages[0] && design.pages[0].carousel) || null;
+    design.grid = design.grid || (design.pages && design.pages[0] && design.pages[0].grid) || null;
+    if (window.Layout) Layout.onOpen();
     E.pageIndex = 0; E.thumbs = [];
     $('#design-title').value = design.title || 'Bez naslova';
     $('#save-status').textContent = '';
@@ -227,6 +230,7 @@
   function currentJSON() {
     const j = E.canvas.toJSON(PROPS);
     if (E.design && E.design.carousel) j.carousel = E.design.carousel;
+    if (E.design && E.design.grid) j.grid = E.design.grid;
     return j;
   }
   function commitPage() { if (E.design) E.design.pages[E.pageIndex] = currentJSON(); }
@@ -999,7 +1003,7 @@
         el('button', { class: 'btn btn-ghost btn-sm', onclick: () => distribute('v') }, 'Okomito')));
     const tools = [];
     if (a.type === 'activeSelection') tools.push(el('button', { class: 'btn btn-ghost btn-sm', onclick: group, title: 'Ctrl+G' }, 'Grupiraj'),
-      pop(el('button', { class: 'btn btn-ghost btn-sm' }, 'Poravnaj'), alignMenu));
+      pop(el('button', { class: 'btn btn-ghost btn-sm' }, 'Poravnaj'), alignMenu), ...(window.Layout ? Layout.multiTools(a) : []));
     if (a.type === 'group') {
       tools.push(el('button', { class: 'btn btn-ghost btn-sm', onclick: ungroup, title: 'Ctrl+Shift+G' }, 'Razgrupiraj'));
       if (a.name !== 'Mozaik') tools.push(colorChip(null, (v, fin) => setProp('fill', v, { history: fin !== false }), { title: 'Boja svega' }));
@@ -1047,7 +1051,7 @@
     else if (a.type === 'image') tools = imageTools(a);
     else tools = shapeTools(a);
     const size = a.type === 'textbox' ? null : sizeTools(a);
-    const vt = window.Vector ? Vector.ctxTools(a) : [];
+    const vt = [...(window.Layout ? Layout.ctxTools(a) : []), ...(window.Vector ? Vector.ctxTools(a) : [])];
     bar.append(...tools, ...(vt.length ? [sep(), ...vt] : []), ...(size ? [sep(), size] : []), ...commonTools(a));
   }
 
@@ -1732,5 +1736,5 @@
     addImage, addText, setProp, setBgColor, insertSerialized, captureSelection, scaleJSON,
     active: () => E.canvas && E.canvas.getActiveObject(), refreshCtx: () => buildCtx(),
     api: { W, H, buildCtx, record, markDirty, refreshLayers, colorChip, slider, pop, copy, paste, duplicate, group, ungroup, order,
-      alignToPage, flip, toggleLock, del, setBgImage, captureSelection, selectAll, addText } });
+      alignToPage, flip, toggleLock, del, setBgImage, captureSelection, selectAll, addText, isSvgUrl, loadSvgObject, loadImage, ensureFonts } });
 })();

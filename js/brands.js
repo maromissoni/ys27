@@ -408,14 +408,14 @@
     // logotipi
     box.append(el('h3', {}, 'Logotipi'));
     const lg = el('div', { class: 'asset-grid small' });
-    a.data.logos.forEach(l => lg.append(assetTile(l, { onClick: () => Editor.addImage(l.url), title: 'Dodaj ' + (l.name || 'logo') })));
+    a.data.logos.forEach(l => lg.append(assetTile(l, { onClick: async () => { await Editor.addImage(l.url); if (window.Layout) Layout.markInserted(a, 'logo', l.id || l.url); }, title: 'Dodaj ' + (l.name || 'logo') })));
     box.append(a.data.logos.length ? lg : el('p', { class: 'tiny muted' }, 'Nema logotipa — dodaj ih u "Uredi".'));
 
     // elementi
     box.append(el('h3', {}, 'Elementi'));
     const eg = el('div', { class: 'asset-grid small' });
     a.data.elements.forEach(x => eg.append(assetTile(x, { title: 'Dodaj ' + (x.name || 'element'),
-      onClick: () => x.type === 'fabric' ? Editor.insertSerialized(x.objects) : Editor.addImage(x.url) })));
+      onClick: async () => { await (x.type === 'fabric' ? Editor.insertSerialized(x.objects) : Editor.addImage(x.url)); if (window.Layout) Layout.markInserted(a, 'element', x.id); } })));
     if (a.data.elements.length) box.append(eg);
     if (!isShared) box.append(el('button', { class: 'btn btn-ghost btn-block', style: 'margin-top:8px', onclick: async () => {
       if (window.Vector) return Vector.saveToBrand();
