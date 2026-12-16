@@ -179,6 +179,13 @@
     c.on('object:rotating', e => { if (e.e.shiftKey) e.target.angle = Math.round(e.target.angle / 15) * 15; });
     c.on('mouse:up', () => { if (E.guides.x !== null || E.guides.y !== null) { E.guides = { x: null, y: null }; c.requestRenderAll(); } });
     c.on('after:render', drawGuides);
+    c.on('text:selection:changed', opt => {
+      const t = opt.target;
+      if (t && t.selectionStart !== t.selectionEnd) E.lastTextSel = { t, start: Math.min(t.selectionStart, t.selectionEnd), end: Math.max(t.selectionStart, t.selectionEnd) };
+      else E.lastTextSel = null;
+      clearTimeout(E._selCtx); E._selCtx = setTimeout(() => { if (document.activeElement && document.activeElement.classList.contains('size-input')) return; buildCtx(); }, 120);
+    });
+    c.on('text:editing:exited', () => { E.lastTextSel = null; });
     c.on('after:render', o => { if (window.Carousel && E.design) Carousel.drawGrid(o, c, E.design); });
     c.on('mouse:dblclick', e => { if (e.target && e.target.frame) toast('Odaberi sliku u "Prijenosi" da ispuniš okvir.'); });
 
@@ -193,6 +200,7 @@
     if (window.Vector) Vector.bind();
     if (window.Layout) Layout.bind();
     if (window.ImageFill) ImageFill.bind();
+    if (window.BgRemove) BgRemove.bind();
   }
 
   /* ---------- otvaranje dizajna ---------- */
@@ -812,17 +820,46 @@
     ];
   }
 
+  /* označeni dio teksta (pamti se i kad klikneš u polje veličine) */
+  function textSel(t) {
+    if (t.isEditing && t.selectionStart !== t.selectionEnd) return { start: Math.min(t.selectionStart, t.selectionEnd), end: Math.max(t.selectionStart, t.selectionEnd) };
+    if (E.lastTextSel && E.lastTextSel.t === t && t.isEditing) return { start: E.lastTextSel.start, end: E.lastTextSel.end };
+    return null;
+  }
+  function sizeOf(t, sel) {
+    if (!sel) return Math.round(t.fontSize * (t.scaleY || 1));
+    const sizes = new Set(t.getSelectionStyles(sel.start, sel.end, true).map(st => Math.round((st.fontSize || t.fontSize) * (t.scaleY || 1))));
+    return sizes.size === 1 ? [...sizes][0] : '';
+  }
   function textTools(t) {
     const fontSel = el('select', { class: 'font-select', title: 'Font' },
       ...[...new Set([...Brands.customFontFamilies(), ...YS.FONTS])].map(f => el('option', { value: f, style: `font-family:'${f}'`, selected: f === t.fontFamily }, f)));
     if (!YS.FONTS.includes(t.fontFamily) && !Brands.customFontFamilies().includes(t.fontFamily)) fontSel.prepend(el('option', { value: t.fontFamily, selected: true }, t.fontFamily));
     fontSel.addEventListener('change', async () => { await YS.loadFont(fontSel.value); fabric.util.clearFabricFontCache(fontSel.value); setProp('fontFamily', fontSel.value); });
-    const size = el('input', { type: 'number', min: 4, max: 2000, value: Math.round(t.fontSize * (t.scaleY || 1)), title: 'Veličina' });
-    size.addEventListener('change', () => {
-      const v = parseFloat(size.value); if (!v) return;
-      actives().forEach(o => { if (o.type === 'textbox') o.set({ fontSize: v / (o.scaleY || 1) }); });
-      setProp('dirty', true);
-    });
+    // veličina: za označena slova (dok uređuješ tekst) ili za cijeli tekst
+    const sel = textSel(t);
+    const size = el('input', { type: 'number', min: 1, max: 2000, step: 1, list: 'font-sizes', title: sel ? 'Veličina označenih slova' : 'Veličina teksta',
+      class: 'size-input' + (sel ? ' sel' : ''), value: sizeOf(t, sel) });
+    if (sel && size.value === '') size.placeholder = 'više';
+    const applySize = v => {
+      if (!v || v <= 0) return;
+      const s = textSel(t);
+      if (s) {
+        t.setSelectionStyles({ fontSize: v / (t.scaleY || 1) }, s.start, s.end);
+        t.initDimensions(); t.setCoords(); t.dirty = true;
+        if (t.isEditing) { t.selectionStart = s.start; t.selectionEnd = s.end; }
+        E.canvas.requestRenderAll(); record(); markDirty();
+      } else {
+        actives().forEach(o => { if (o.type === 'textbox') { o.set({ fontSize: v / (o.scaleY || 1) }); if (o.styles) Object.values(o.styles).forEach(l => Object.values(l).forEach(st => delete st.fontSize)); } });
+        setProp('dirty', true);
+      }
+    };
+    size.addEventListener('change', () => applySize(parseFloat(size.value)));
+    size.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applySize(parseFloat(size.value)); size.blur(); } e.stopPropagation(); });
+    const step = d => { const cur = parseFloat(size.value) || Math.round(t.fontSize * (t.scaleY || 1)); const v = Math.max(1, cur + d); size.value = v; applySize(v); };
+    const sizeBox = el('div', { class: 'size-box', title: sel ? 'Veličina označenih slova' : 'Veličina' },
+      el('button', { type: 'button', class: 'size-step', onmousedown: e => e.preventDefault(), onclick: () => step(-1) }, '−'), size,
+      el('button', { type: 'button', class: 'size-step', onmousedown: e => e.preventDefault(), onclick: () => step(1) }, '+'));
     const weightSel = el('select', { title: 'Debljina' },
       ...[[300, 'Tanko'], [400, 'Normalno'], [600, 'Polu'], [700, 'Podebljano'], [800, 'Ekstra'], [900, 'Crno']]
         .map(([v, n]) => el('option', { value: v, selected: String(t.fontWeight) === String(v) || (t.fontWeight === 'bold' && v === 700) }, n)));
@@ -839,7 +876,7 @@
       el('strong', {}, 'Pozadina teksta'),
       colorChip(t.textBackgroundColor, (v, fin) => setProp('textBackgroundColor', v || '', { history: fin !== false }), { allowNone: true }));
     return [
-      fontSel, size, weightSel,
+      fontSel, sizeBox, weightSel,
       colorChip(t.fill, (v, fin) => setProp('fill', v, { history: fin !== false }), { title: 'Boja teksta' }),
       iconBtn(I.bold, 'Podebljano (Ctrl+B)', () => setProp('fontWeight', isBold ? 400 : 800), isBold),
       iconBtn(I.italic, 'Kurziv (Ctrl+I)', () => setProp('fontStyle', t.fontStyle === 'italic' ? 'normal' : 'italic'), t.fontStyle === 'italic'),
@@ -1052,7 +1089,7 @@
     else if (a.type === 'image') tools = imageTools(a);
     else tools = shapeTools(a);
     const size = a.type === 'textbox' ? null : sizeTools(a);
-    const vt = [...(window.ImageFill ? ImageFill.ctxTools(a) : []), ...(window.Layout ? Layout.ctxTools(a) : []), ...(window.Vector ? Vector.ctxTools(a) : [])];
+    const vt = [...(window.BgRemove ? BgRemove.ctxTools(a) : []), ...(window.ImageFill ? ImageFill.ctxTools(a) : []), ...(window.Layout ? Layout.ctxTools(a) : []), ...(window.Vector ? Vector.ctxTools(a) : [])];
     bar.append(...tools, ...(vt.length ? [sep(), ...vt] : []), ...(size ? [sep(), size] : []), ...commonTools(a));
   }
 
