@@ -453,3 +453,25 @@ dialog.car-dialog{max-width:600px}
 .swap-tile img{max-width:100%;max-height:100%;object-fit:contain}
 .swap-tile:hover{border-color:var(--violet)}
 .swap-tile.current{outline:2px solid var(--violet);outline-offset:1px}
+/* veličina teksta */
+.size-box{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.size-box .size-input{width:58px;border:0;text-align:center;padding:6px 2px;font-weight:700;-moz-appearance:textfield}
+.size-box .size-input::-webkit-inner-spin-button{display:none}
+.size-box .size-input.sel{background:#FFF4E0}
+.size-step{border:0;background:transparent;width:26px;height:32px;cursor:pointer;font-size:16px;color:var(--ink)}
+.size-step:hover{background:var(--mist)}
+/* uklanjanje pozadine */
+.bgr-panel{position:fixed;right:20px;top:120px;z-index:70;width:330px;background:#fff;border-radius:16px;box-shadow:0 16px 48px rgba(29,18,56,.25);padding:14px;display:flex;flex-direction:column;gap:10px}
+.bgr-head{display:flex;justify-content:space-between;align-items:center}
+.icon-x{border:0;background:transparent;cursor:pointer;font-size:16px;color:var(--ink-2)}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--mist);border-radius:10px;padding:3px;gap:3px}
+.seg-btn{border:0;background:transparent;border-radius:8px;padding:7px;font-weight:700;font-size:12px;cursor:pointer;color:var(--ink)}
+.seg-btn.active{background:#fff;box-shadow:0 1px 4px rgba(29,18,56,.15);color:var(--deep)}
+.bgr-pane{display:flex;flex-direction:column;gap:8px}
+.bgr-pane label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700}
+.bgr-pane label.row{flex-direction:row;align-items:center;font-weight:400}
+.bgr-progress{height:8px;background:var(--mist);border-radius:99px;overflow:hidden}
+.bgr-fill{height:100%;width:0;background:linear-gradient(90deg,var(--violet),var(--orange));transition:width .2s}
+.bgr-chips{display:flex;gap:6px;flex-wrap:wrap;min-height:6px}
+.bgr-chip{width:22px;height:22px;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+.bgr-pane[hidden]{display:none}
