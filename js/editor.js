@@ -192,6 +192,7 @@
     buildPanels();
     if (window.Vector) Vector.bind();
     if (window.Layout) Layout.bind();
+    if (window.ImageFill) ImageFill.bind();
   }
 
   /* ---------- otvaranje dizajna ---------- */
@@ -1051,7 +1052,7 @@
     else if (a.type === 'image') tools = imageTools(a);
     else tools = shapeTools(a);
     const size = a.type === 'textbox' ? null : sizeTools(a);
-    const vt = [...(window.Layout ? Layout.ctxTools(a) : []), ...(window.Vector ? Vector.ctxTools(a) : [])];
+    const vt = [...(window.ImageFill ? ImageFill.ctxTools(a) : []), ...(window.Layout ? Layout.ctxTools(a) : []), ...(window.Vector ? Vector.ctxTools(a) : [])];
     bar.append(...tools, ...(vt.length ? [sep(), ...vt] : []), ...(size ? [sep(), size] : []), ...commonTools(a));
   }
 
@@ -1608,14 +1609,16 @@
     // povlačenje slika na platno
     const stage = $('#stage');
     stage.addEventListener('dragover', e => e.preventDefault());
-    stage.addEventListener('drop', e => {
+    stage.addEventListener('drop', async e => {
       e.preventDefault();
+      // na oblik/element → slika ga ispuni (Cmd/Ctrl = normalno umetanje)
+      const dropUrl = e.dataTransfer.getData('text/ys-img'), dropFiles = [...e.dataTransfer.files];   // pročitaj prije await
+      if (window.ImageFill && await ImageFill.handleDrop(e, dropUrl, dropFiles)) { loadUploads(); return; }
       const r = E.canvas.upperCanvasEl.getBoundingClientRect();
       const pt = new fabric.Point((e.clientX - r.left) / E.zoom, (e.clientY - r.top) / E.zoom);
       const inside = pt.x >= 0 && pt.y >= 0 && pt.x <= W() && pt.y <= H();
-      const url = e.dataTransfer.getData('text/ys-img');
-      if (url) return addImage(url, inside ? pt : null);
-      if (e.dataTransfer.files.length) uploadFiles([...e.dataTransfer.files], inside ? pt : null);
+      if (dropUrl) return addImage(dropUrl, inside ? pt : null);
+      if (dropFiles.length) uploadFiles(dropFiles, inside ? pt : null);
     });
 
     // lijepljenje slika iz međuspremnika
