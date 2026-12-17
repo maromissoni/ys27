@@ -141,7 +141,9 @@
   }
 
   let homeTab = 'home';
+  let logoToHome = false;
   function goHome(tab) {
+    if (logoToHome) { logoToHome = false; tab = 'home'; }
     show('home');
     setHomeTab(tab || homeTab);
   }
@@ -213,7 +215,33 @@
     if (setHash) history.replaceState(null, '', '#/d/' + d.id);
   }
 
-  Editor.onExit = () => { if (!Projects.handleEditorExit()) goHome(); };
+  Editor.onExit = () => {
+    if (logoToHome) { Projects.setContext(null); return goHome('home'); }
+    if (!Projects.handleEditorExit()) goHome();
+  };
+
+  /* klik na logo = povratak na početnu (sprema promjene kroz postojeće gumbe "natrag") */
+  const viewOn = v => !$('#view-' + v).classList.contains('hidden');
+  function logoHome() {
+    if (viewOn('home')) { logoToHome = true; return goHome('home'); }
+    const back = viewOn('editor') ? '#btn-home' : viewOn('project') ? '#project-back' : viewOn('brand') ? '#brand-back' : null;
+    if (!back) return;
+    logoToHome = true;
+    $(back).click();
+    if (back === '#brand-back') {          // brend otvoren iz uređivača vraća u uređivač — nastavi do početne
+      let n = 0; const t = setInterval(() => {
+        if (viewOn('home') || ++n > 40) return clearInterval(t);
+        if (viewOn('editor')) { clearInterval(t); $('#btn-home').click(); }
+      }, 100);
+    }
+  }
+  document.querySelectorAll('.home-logo, .ed-logo').forEach(img => {
+    if (img.closest('#view-auth')) return;
+    img.classList.add('logo-link');
+    img.setAttribute('role', 'link'); img.setAttribute('tabindex', '0'); img.title = 'Početna';
+    img.addEventListener('click', logoHome);
+    img.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); logoHome(); } });
+  });
   window.YSApp = { show, goHome, openDesign };
 
   /* ---------------- pokretanje ---------------- */
