@@ -14,6 +14,20 @@
   };
   const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2400); };
 
+  /* Dok se tekst uređuje, Fabric ga privremeno čini neodabirljivim i nepomičnim.
+   * Kod spremanja uvijek zapiši pravo stanje (spremljeno prije uređivanja). */
+  const _itextToObject = fabric.IText.prototype.toObject;
+  fabric.IText.prototype.toObject = function (props) {
+    const o = _itextToObject.call(this, props);
+    if (this.isEditing && this._savedProps) {
+      ['selectable', 'hasControls', 'lockMovementX', 'lockMovementY', 'evented'].forEach(k => {
+        if (k in o && this._savedProps[k] !== undefined) o[k] = this._savedProps[k];
+      });
+      if ('evented' in o) o.evented = true;
+    }
+    return o;
+  };
+
   const PROPS = ['name', 'frame', 'isSvg', 'locked', 'selectable', 'evented', 'hasControls', 'lockMovementX', 'lockMovementY',
     'lockScalingX', 'lockScalingY', 'lockRotation', 'crossOrigin', 'excludeFromExport'];
   const BG_NAME = '__bg';
@@ -221,6 +235,19 @@
     Brands.renderEditorPanel(); Brands.renderBgSwatches(); Projects.renderEditorAssets();
   }
 
+  /* Popravi objekte koji su ostali "zaglavljeni" (npr. tekst spremljen usred uređivanja:
+   * ne može se odabrati, a nije zaključan). Zaključani objekti i pozadina ostaju kakvi jesu. */
+  function healObjects() {
+    E.canvas.getObjects().forEach(o => {
+      if (o.name === BG_NAME) { o.set({ selectable: false, evented: false }); return; }
+      if (o.locked) return;
+      if (o.selectable === false || o.evented === false) o.set({ selectable: true, evented: true });
+      if (o.type === 'textbox' || o.type === 'i-text') {
+        if (o.lockMovementX || o.lockMovementY || o.hasControls === false) o.set({ lockMovementX: false, lockMovementY: false, hasControls: true });
+      }
+    });
+  }
+
   async function loadPage(i) {
     E.pageIndex = i;
     if (window.Vector) Vector.dropIso();
@@ -228,7 +255,7 @@
     E.restoring = true;
     await ensureFonts(json);
     await new Promise(r => E.canvas.loadFromJSON(json, r));
-    E.canvas.getObjects().forEach(o => { if (o.name === BG_NAME) o.set({ selectable: false, evented: false }); });
+    healObjects();
     E.canvas.discardActiveObject();
     E.canvas.renderAll();
     E.restoring = false;
@@ -257,7 +284,7 @@
     const json = JSON.parse(s);
     await ensureFonts(json);
     await new Promise(r => E.canvas.loadFromJSON(json, r));
-    E.canvas.getObjects().forEach(o => { if (o.name === BG_NAME) o.set({ selectable: false, evented: false }); });
+    healObjects();
     E.canvas.renderAll();
     E.restoring = false;
     markDirty(); buildCtx(); refreshLayers(); updateUndoButtons();
