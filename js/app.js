@@ -221,6 +221,9 @@
     setupAuth();
     Brands.bind();
     Projects.bind();
+    // javni link prezentacije: bez prijave, samo gledanje
+    const pm = location.hash.match(/^#\/prezentacija\/([0-9a-f-]{36})/i);
+    if (pm) { try { await Store.init(); } catch (e) { /* gost */ } return Viewer.openShared(pm[1]); }
     try { await Store.init(); } catch (e) { console.warn(e); }
     if (Store.mode === 'cloud' || ls.get(GUEST_KEY) === '1') enter();
     else show('auth');

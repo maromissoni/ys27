@@ -200,6 +200,29 @@
       return this.saveDesign({ ...d, id: uid(), title: d.title + ' (kopija)' });
     },
 
+    /* ---------- javni link za prezentaciju ---------- */
+    async getShare(designId) {
+      if (!sb || this.mode !== 'cloud') return null;
+      const { data, error } = await sb.from('design_shares').select('token').eq('design_id', designId).maybeSingle();
+      if (error) throw error;
+      return data ? data.token : null;
+    },
+    async createShare(designId) {
+      const { data, error } = await sb.from('design_shares').insert({ design_id: designId }).select('token').single();
+      if (error) throw error;
+      return data.token;
+    },
+    async deleteShare(designId) {
+      const { error } = await sb.from('design_shares').delete().eq('design_id', designId);
+      if (error) throw error;
+    },
+    async sharedPresentation(token) {
+      if (!sb) throw new Error('Nema veze s poslužiteljem');
+      const { data, error } = await sb.rpc('ys_shared_presentation', { p_token: token });
+      if (error) throw error;
+      return data;
+    },
+
     /* ---------- predlošci (vide svi, mijenjaju administratori) ---------- */
     async listTemplates() {
       if (!sb) return [];

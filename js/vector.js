@@ -930,7 +930,7 @@
     const mod = /Mac/i.test(navigator.platform) ? '⌘' : 'Ctrl+';
     if (!o && rawT && isGroupLike(rawT) && !ISO.on) { /* ne bi se trebalo dogoditi */ }
     if (o) {
-      item('Kopiraj', a.copy, mod + 'C'); item('Zalijepi', () => a.paste(), mod + 'V'); item('Dupliciraj', a.duplicate, mod + 'D');
+      item('Kopiraj', a.copy, mod + 'C'); item('Zalijepi', () => a.paste(), mod + 'V'); item('Zalijepi na isto mjesto', () => a.pasteInPlace(), (mod === '⌘' ? '⇧⌘' : 'Ctrl+Shift+') + 'V'); item('Dupliciraj', a.duplicate, mod + 'D');
       sepI();
       if (isPathLike(o)) item('◇ Uredi točke', () => setMode('points', o));
       if (isGroupLike(o)) { item('◇ Uredi točke (dio pod mišem)', () => editPointsAt(e)); item('Uđi u grafiku (uredi dijelove)', () => enterIso(o)); }
@@ -951,6 +951,7 @@
       item('Obriši', a.del, 'Del', true);
     } else {
       item('Zalijepi', () => a.paste(), mod + 'V');
+      item('Zalijepi na isto mjesto', () => a.pasteInPlace(), (mod === '⌘' ? '⇧⌘' : 'Ctrl+Shift+') + 'V');
       item('Odaberi sve', selectAllIso, mod + 'A');
       sepI();
       item('✒️ Olovka', () => setMode('pen'), 'P'); item('✏️ Slobodno crtanje', () => setMode('pencil'), 'B');

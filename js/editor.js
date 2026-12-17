@@ -543,6 +543,7 @@
   }
   function paste(offset = true) {
     if (!E.clipboard) return;
+    if (!offset) toast('Zalijepljeno na isto mjesto');
     E.clipboard.clone(cl => {
       E.canvas.discardActiveObject();
       cl.set({ left: cl.left + (offset ? 20 : 0), top: cl.top + (offset ? 20 : 0), evented: true });
@@ -553,7 +554,7 @@
         cl.setCoords();
       } else E.canvas.add(cl);
       E.restoring = false;
-      E.clipboard.left += 20; E.clipboard.top += 20;
+      if (offset) { E.clipboard.left += 20; E.clipboard.top += 20; }
       E.canvas.setActiveObject(cl); E.canvas.requestRenderAll();
       record(); markDirty(); refreshLayers();
     }, PROPS);
@@ -1632,6 +1633,7 @@
     $('#download-menu').addEventListener('click', e => e.stopPropagation());
     $('#btn-do-download').addEventListener('click', doDownload);
     $('#btn-present').addEventListener('click', present);
+    $('#btn-share-present').addEventListener('click', () => window.Viewer && Viewer.shareDialog(E.design, save));
     $('#btn-resize').addEventListener('click', openResize);
     $('#resize-dialog').addEventListener('close', () => { if ($('#resize-dialog').returnValue === 'ok') doResize(); });
     $('#present-prev').addEventListener('click', () => { P.i--; showSlide(); });
@@ -1664,7 +1666,8 @@
       if (/INPUT|TEXTAREA/.test(document.activeElement.tagName) || (active() && active().isEditing)) return;
       const files = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/'));
       if (files.length) { e.preventDefault(); uploadFiles(files); }
-      else if (E.clipboard) { e.preventDefault(); paste(); }
+      else if (E.clipboard) { e.preventDefault(); paste(!E.pasteInPlace); }
+      E.pasteInPlace = false;
     });
 
     // prečaci
@@ -1681,6 +1684,8 @@
       const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || (a && a.isEditing);
       const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
       if (mod && k === 's') { e.preventDefault(); save(); return; }
+      // Cmd/Ctrl + Shift + V = zalijepi na isto mjesto (kao u Illustratoru)
+      if (mod && e.shiftKey && k === 'v' && !typing) { E.pasteInPlace = true; if (E.clipboard) { e.preventDefault(); E.pasteInPlace = false; paste(false); } return; }
       if (typing) {
         if (a && a.isEditing && mod && ['b', 'i', 'u'].includes(k)) {
           e.preventDefault();
@@ -1776,5 +1781,5 @@
     addImage, addText, setProp, setBgColor, insertSerialized, captureSelection, scaleJSON,
     active: () => E.canvas && E.canvas.getActiveObject(), refreshCtx: () => buildCtx(),
     api: { W, H, buildCtx, record, markDirty, refreshLayers, colorChip, slider, pop, copy, paste, duplicate, group, ungroup, order,
-      alignToPage, flip, toggleLock, del, setBgImage, captureSelection, selectAll, addText, isSvgUrl, loadSvgObject, loadImage, ensureFonts } });
+      alignToPage, flip, toggleLock, del, setBgImage, captureSelection, selectAll, addText, isSvgUrl, loadSvgObject, loadImage, ensureFonts, pasteInPlace: () => paste(false) } });
 })();
