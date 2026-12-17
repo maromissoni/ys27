@@ -343,7 +343,9 @@
   }
   function fitZoom() {
     const st = $('#stage');
-    const z = Math.min((st.clientWidth - 80) / E.design.width, (st.clientHeight - 132) / E.design.height);
+    const mob = document.body.classList.contains('is-mobile');
+    const z = mob ? Math.min((st.clientWidth - 24) / E.design.width, (st.clientHeight - 84) / E.design.height)
+                  : Math.min((st.clientWidth - 80) / E.design.width, (st.clientHeight - 132) / E.design.height);
     setZoom(z > 0 ? z : 0.5);
   }
 
@@ -1808,5 +1810,5 @@
     addImage, addText, setProp, setBgColor, insertSerialized, captureSelection, scaleJSON,
     active: () => E.canvas && E.canvas.getActiveObject(), refreshCtx: () => buildCtx(),
     api: { W, H, buildCtx, record, markDirty, refreshLayers, colorChip, slider, pop, copy, paste, duplicate, group, ungroup, order,
-      alignToPage, flip, toggleLock, del, setBgImage, captureSelection, selectAll, addText, isSvgUrl, loadSvgObject, loadImage, ensureFonts, pasteInPlace: () => paste(false) } });
+      alignToPage, flip, toggleLock, del, setBgImage, captureSelection, selectAll, addText, isSvgUrl, loadSvgObject, loadImage, ensureFonts, pasteInPlace: () => paste(false), setZoom, fitZoom, zoom: () => E.zoom, showPanel } });
 })();
