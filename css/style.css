@@ -44,7 +44,7 @@ label.row{flex-direction:row;align-items:center;gap:8px;font-weight:400}
 .mosaic-grid{display:grid;grid-template-columns:repeat(5,90px);grid-auto-rows:90px;gap:0}
 .mosaic-grid div{width:90px;height:90px}
 .auth-card{display:flex;flex-direction:column;justify-content:center;gap:14px;padding:48px min(8vw,90px);max-width:560px}
-.auth-logo{height:46px;align-self:flex-start}
+.auth-logo{height:56px;align-self:flex-start}
 .auth-card h1{font-family:var(--f-display);font-size:34px;color:var(--deep);line-height:1.1}
 .tabs{display:flex;background:var(--mist);border-radius:999px;padding:4px;margin-top:8px}
 .tab{flex:1;border:0;background:transparent;padding:8px;border-radius:999px;cursor:pointer;font-weight:700;color:var(--ink-2)}
@@ -57,7 +57,7 @@ label.row{flex-direction:row;align-items:center;gap:8px;font-weight:400}
 
 /* ===== početna ===== */
 .home-top{display:flex;align-items:center;gap:20px;padding:14px 32px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
-.home-logo{height:34px}
+.home-logo{height:40px;width:auto}
 .home-search{flex:1;max-width:520px}
 .home-search input{width:100%;border-radius:999px;background:var(--bg)}
 .home-user{margin-left:auto;display:flex;align-items:center;gap:12px}
@@ -107,7 +107,7 @@ label.row{flex-direction:row;align-items:center;gap:8px;font-weight:400}
 .ed-top .btn-ghost:hover{background:rgba(255,255,255,.22)}
 .ed-top .btn-primary{background:var(--yellow);color:var(--deep)}
 .ed-top .btn-primary:hover{background:#FFD978}
-.ed-logo{height:24px}
+.ed-logo{height:30px;width:auto}
 .title-input{background:transparent!important;border:1.5px solid transparent!important;color:#fff;font-weight:700;width:240px}
 .title-input:hover,.title-input:focus{border-color:rgba(255,255,255,.35)!important}
 .save-status{font-size:12px;opacity:.7}
@@ -590,3 +590,5 @@ body.is-mobile .page-thumb{height:42px}
 body.is-mobile .ctx-menu{left:8px!important;right:8px!important;top:auto!important;bottom:calc(var(--tabbar) + 8px)!important;max-height:62dvh;border-radius:16px}
 body.is-mobile .cm-item kbd{display:none}
 .print-opts[hidden]{display:none}
+
+.logo-link{cursor:pointer;transition:opacity .15s}.logo-link:hover{opacity:.8}.logo-link:focus-visible{outline:2px solid var(--purple,#7053C7);outline-offset:3px;border-radius:4px}
